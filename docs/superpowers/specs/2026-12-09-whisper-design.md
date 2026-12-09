@@ -498,9 +498,8 @@ A "Whisper" profile is created before UI code, following `route-tools` for the l
   no log volume.
 - Health: `GET /health` runs `SELECT 1`; 200 `{"status":"ok"}` or 503. Docker health check
   every 60 s via `python -m whisper.healthcheck` (urllib, 4 s timeout).
-- Backup: document an online SQLite backup (`docker exec whisper python -c "import
-  sqlite3; ..."`) or stopping the container and copying the volume. No backup script in
-  v1.
+- Backup: **not covered by this design.** The owner knows the procedure and will set it
+  up before production; see Before production. Nothing is implemented in v1.
 - SQLite: WAL journal, `busy_timeout=5000`, foreign keys on, `secure_delete=ON`,
   thread-safe Peewee connection. One worker only. A `wal_checkpoint(TRUNCATE)` follows
   every permanent delete; `VACUUM` follows `empty_trash`.
@@ -634,7 +633,8 @@ handling:
 6. Parity contract tests.
 7. Container files, health check, run scripts, README and CLAUDE.md.
 8. Full suite, coverage, local run, then the owner builds and smoke-tests the container on
-   the host.
+   the host and works through Before production (backup) before the board holds anything
+   worth keeping.
 
 ## Success criteria
 
@@ -655,3 +655,15 @@ handling:
 - A save closes the dialog and shows a toast above it, never behind the backdrop.
 - `docker logs whisper` shows mutations and errors; `/health` answers.
 - `CLAUDE.md` and `AGENTS.md` give the next agent everything needed to work in the repo.
+
+## Before production
+
+Open items that are deliberately outside this design. The implementation plan carries this
+list as a final checklist so it cannot be forgotten:
+
+- **Backup.** The owner knows how and will set it up before the board holds anything worth
+  keeping. The design does not cover it: no backup script, no schedule, no restore test,
+  no second volume. The only constraint it places: permanent deletion does not reach
+  backups (see Trash), so the backup policy and the 48-hour trash have to be read
+  together.
+- Nothing else is open. Authentication and TLS are a decision, not a deferred item.
