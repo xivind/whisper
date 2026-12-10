@@ -73,6 +73,15 @@ def create_app(settings: Settings, *, clock: Clock = utcnow, start_purge: bool =
     app.middleware("http")(mcp_get_not_allowed)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(router)
+
+    @app.get("/health")
+    def health():
+        try:
+            database.execute_sql("SELECT 1")
+        except Exception:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return {"status": "ok"}
+
     app.mount("/", mcp.streamable_http_app(
         stateless_http=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),

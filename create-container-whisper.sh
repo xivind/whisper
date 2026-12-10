@@ -10,6 +10,10 @@ if [[ -f .env ]]; then
 fi
 
 : "${WHISPER_BIND:?Set WHISPER_BIND in .env to the LAN address, e.g. 192.168.1.10}"
+if [[ "$WHISPER_BIND" == "0.0.0.0" || "$WHISPER_BIND" == "::" ]]; then
+  echo "WHISPER_BIND must be the host's LAN address, not ${WHISPER_BIND}." >&2
+  exit 1
+fi
 HOST_PORT="${HOST_PORT:-8007}"
 
 docker rm -f whisper >/dev/null 2>&1 || true

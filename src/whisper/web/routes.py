@@ -1,10 +1,9 @@
 import json
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 
-from whisper.db import database
 from whisper.errors import (
     AmbiguousId,
     DomainError,
@@ -212,12 +211,3 @@ def empty_trash(request: Request):
     except DomainError as exc:
         return trash_list(request, error=str(exc), status_code=STATUS[type(exc)])
     return trash_list(request, message="Trash emptied.")
-
-
-@router.get("/health")
-def health():
-    try:
-        database.execute_sql("SELECT 1")
-    except Exception:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
-    return {"status": "ok"}
