@@ -21,6 +21,7 @@ from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
 BOARD_LIMIT = 500
 TRASH_HOURS = 48
 TRASH_AGE = timedelta(hours=TRASH_HOURS)
+MAX_CANDIDATES = 5
 
 
 def search_text(title: str | None, body: str) -> str:
@@ -37,11 +38,19 @@ class Service:
 
     def _resolve(self, ref: str) -> Note:
         ref = check_ref(ref)
-        rows = list(Note.select().where(Note.id.startswith(ref)).limit(2))
+        rows = list(
+            Note.select()
+            .where(Note.id.startswith(ref))
+            .order_by(Note.id)
+            .limit(MAX_CANDIDATES + 1)
+        )
         if not rows:
             raise NoteNotFound()
         if len(rows) > 1:
-            raise AmbiguousId([(note.id, note.title or "") for note in rows])
+            raise AmbiguousId(
+                [(note.id, note.title or "") for note in rows[:MAX_CANDIDATES]],
+                more=len(rows) > MAX_CANDIDATES,
+            )
         return rows[0]
 
     def create_note(self, data: NoteCreate, *, actor: str) -> NoteOut:
@@ -85,16 +94,18 @@ class Service:
             raise VersionConflict(NoteOut.from_model(note, trash_hours=TRASH_HOURS))
         title = note.title
         body = note.body
+        # Only a value that differs from the stored one is a change, so a save that
+        # repeats the current values does not bump the version.
         changes: dict[str, object] = {}
-        if data.title is not None:
+        if data.title is not None and (data.title.strip() or None) != note.title:
             title = data.title.strip() or None
             changes["title"] = title
-        if data.body is not None:
+        if data.body is not None and data.body != note.body:
             body = data.body
             changes["body"] = body
-        if data.color is not None:
+        if data.color is not None and data.color.value != note.color:
             changes["color"] = data.color.value
-        if data.extra is not None:
+        if data.extra is not None and (data.extra or None) != note.extra:
             changes["extra"] = data.extra or None
         if not changes:
             return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
@@ -103,11 +114,17 @@ class Service:
         changes["search_text"] = search_text(title, body)
         updated = (
             Note.update(**changes)
-            .where(Note.id == note.id, Note.version == data.expected_version)
+            .where(
+                Note.id == note.id,
+                Note.version == data.expected_version,
+                Note.deleted_at.is_null(True),
+            )
             .execute()
         )
         if updated == 0:
             current = self._resolve(note.id)
+            if current.deleted_at is not None:
+                raise NoteInTrash()
             raise VersionConflict(NoteOut.from_model(current, trash_hours=TRASH_HOURS))
         note = self._resolve(note.id)
         author = note.author_type
@@ -216,10 +233,14 @@ class Service:
         )
 
     def _erase(self, ids: list[str]) -> None:
-        if not ids:
-            return
-        with database.atomic():
-            Note.delete().where(Note.id.in_(ids)).execute()
+        if ids:
+            with database.atomic():
+                Note.delete().where(Note.id.in_(ids)).execute()
+        # Also runs with nothing to delete, so the hourly purge retries a checkpoint
+        # that an earlier erase could not finish.
+        self._checkpoint()
+
+    def _checkpoint(self) -> None:
         cursor = database.execute_sql("PRAGMA wal_checkpoint(TRUNCATE)")
         row = cursor.fetchone()
         if row and row[0]:

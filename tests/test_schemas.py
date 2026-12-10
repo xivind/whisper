@@ -91,3 +91,13 @@ def test_error_messages_are_stable():
     conflict = VersionConflict(NoteOut.from_model(make_note(), trash_hours=48))
     assert "changed since you read it" in str(conflict)
     assert conflict.current.id == "jd3k9x"
+
+
+def test_body_line_endings_are_normalized():
+    assert NoteCreate(body="a\r\nb\rc", author_type="human").body == "a\nb\nc"
+    assert NoteUpdate(expected_version=1, body="a\r\nb").body == "a\nb"
+
+
+def test_an_ambiguous_id_says_when_there_are_more():
+    message = str(AmbiguousId([("jd3a1b", "")], more=True))
+    assert "jd3a1b ()" in message and "and more" in message

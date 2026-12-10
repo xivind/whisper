@@ -1,0 +1,4 @@
+{% from "_icons.html" import icon %}
+<button id="emptyTrash" class="btn btn-danger" type="submit"{% if oob %} hx-swap-oob="true"{% endif %}{% if trash_count == 0 %} disabled{% endif %}>
+  {{ icon("trash-2", 18) }} Empty trash
+</button>

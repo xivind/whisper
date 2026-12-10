@@ -1,7 +1,8 @@
+import hashlib
 import json
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, Response
 from pydantic import ValidationError
 
 from whisper.errors import (
@@ -13,9 +14,10 @@ from whisper.errors import (
     NoteNotInTrash,
     VersionConflict,
 )
-from whisper.schemas import NoteCreate, NoteUpdate
+from whisper.schemas import AuthorType, NoteCreate, NoteUpdate
 from whisper.service import BOARD_LIMIT
 from whisper.templating import render
+from whisper.web.filters import ago
 
 router = APIRouter()
 
@@ -27,33 +29,56 @@ STATUS: dict[type[DomainError], int] = {
     NoteNotFound: 404,
 }
 
+# A response aimed at the dialog replaces what is inside #dialogBody. The swap must be
+# stated: the requesting form's own hx-swap="outerHTML" would replace #dialogBody itself.
+TO_DIALOG = {"HX-Retarget": "#dialogBody", "HX-Reswap": "innerHTML"}
 
-def form_text(form, name: str) -> str:
-    value = form.get(name)
-    return value if isinstance(value, str) else ""
 
-
-def error_response(request, exc: DomainError, *, fragment: bool) -> HTMLResponse:
-    code = STATUS[type(exc)]
-    service = request.app.state.service
-    if fragment:
-        return render(request, "_grid.html", notes=service.list_notes(limit=BOARD_LIMIT),
-                      q="", error=str(exc), status_code=code)
-    return render(request, "_board.html", notes=service.list_notes(limit=BOARD_LIMIT),
-                  q="", error=str(exc), status_code=code)
+def validation_message(exc: ValidationError) -> str:
+    return exc.errors()[0]["msg"].removeprefix("Value error, ")
 
 
 def toast(message: str) -> dict:
     return {"HX-Trigger": json.dumps({"toast": {"message": message, "kind": "success"}})}
 
 
-def dialog_error(request, exc: DomainError) -> HTMLResponse:
-    return render(request, "_error.html", error=str(exc),
-                  status_code=STATUS[type(exc)],
-                  headers={"HX-Retarget": "#dialogBody"})
+def board_values(request: Request, q: str) -> dict:
+    """What the grid shows, plus a fingerprint the 5-second poll sends back.
+
+    The fingerprint covers everything the grid renders that can change: which notes,
+    their versions and colours, their relative times, and the trash count.
+    """
+    service = request.app.state.service
+    notes = service.list_notes(q=q or None, limit=BOARD_LIMIT)
+    trash_count = service.count_trash()
+    now, tz = request.app.state.clock(), request.app.state.settings.tz
+    digest = hashlib.sha256(f"{q}\n{trash_count}".encode())
+    for note in notes:
+        digest.update(f"\n{note.id} {note.version} {ago(note.updated_at, now, tz)}".encode())
+    return {"notes": notes, "q": q, "trash_count": trash_count, "fp": digest.hexdigest()[:16]}
 
 
-def trash_list(request, *, error: str | None = None, message: str | None = None,
+def grid(request: Request, q: str, *, template: str = "_grid.html", status_code: int = 200,
+         headers: dict | None = None, **context) -> HTMLResponse:
+    values = board_values(request, q)
+    return render(request, template, **values, oob_trash_count=values["trash_count"],
+                  status_code=status_code, headers=headers, **context)
+
+
+def dialog_error(request: Request, exc: DomainError) -> HTMLResponse:
+    return render(request, "_error.html", error=str(exc), status_code=STATUS[type(exc)],
+                  headers=TO_DIALOG)
+
+
+def edit_dialog_again(request: Request, *, note, draft: dict, status_code: int,
+                      error: str | None = None, warning: str | None = None,
+                      latest=None) -> HTMLResponse:
+    """The edit dialog re-rendered with the human's draft, so no draft is lost."""
+    return render(request, "_edit_dialog.html", note=note, draft=draft, latest=latest,
+                  error=error, warning=warning, status_code=status_code, headers=TO_DIALOG)
+
+
+def trash_list(request: Request, *, error: str | None = None, message: str | None = None,
                status_code: int = 200) -> HTMLResponse:
     service = request.app.state.service
     return render(request, "_trash_list.html",
@@ -65,114 +90,97 @@ def trash_list(request, *, error: str | None = None, message: str | None = None,
 
 @router.get("/", response_class=HTMLResponse)
 def board(request: Request):
-    service = request.app.state.service
-    return render(request, "board.html",
-                  notes=service.list_notes(limit=BOARD_LIMIT),
-                  trash_count=service.count_trash(), q="")
+    return render(request, "board.html", **board_values(request, ""))
 
 
 @router.get("/notes", response_class=HTMLResponse)
 def notes(request: Request):
-    service = request.app.state.service
     q = request.query_params.get("q", "").strip()
-    return render(request, "_grid.html",
-                  notes=service.list_notes(q=q or None, limit=BOARD_LIMIT), q=q)
+    values = board_values(request, q)
+    if request.query_params.get("fp") == values["fp"]:
+        return Response(status_code=204)  # the poll's grid is current; keep focus and selection
+    return render(request, "_grid.html", **values, oob_trash_count=values["trash_count"])
 
 
 @router.post("/notes", response_class=HTMLResponse)
-async def create_note(request: Request):
+def create_note(request: Request, title: str = Form(""), body: str = Form(""),
+                color: str = Form("default"), q: str = Form("")):
     service = request.app.state.service
-    form = await request.form()
-    draft = {
-        "title": form_text(form, "title"),
-        "body": form_text(form, "body"),
-        "color": form_text(form, "color") or "default",
-    }
+    q = q.strip()
+    draft = {"title": title, "body": body, "color": color}
     try:
-        data = NoteCreate(
-            title=draft["title"],
-            body=draft["body"],
-            author_type=form_text(form, "author_type") or "human",
-            author_name=form_text(form, "author_name") or None,
-            color=draft["color"],
-        )
+        # The web page always writes as a human; only MCP callers declare a type.
+        data = NoteCreate(title=title, body=body, author_type=AuthorType.human, color=color)
     except ValidationError as exc:
-        message = exc.errors()[0]["msg"].removeprefix("Value error, ")
-        return render(request, "_board.html",
-                      notes=service.list_notes(limit=BOARD_LIMIT), q="",
-                      error=message, draft=draft, status_code=422)
-    try:
-        service.create_note(data, actor="web")
-    except DomainError as exc:
-        return error_response(request, exc, fragment=False)
-    return render(request, "_board.html",
-                  notes=service.list_notes(limit=BOARD_LIMIT), q="",
-                  headers=toast("Note added."))
+        return grid(request, q, template="_board.html", error=validation_message(exc),
+                    draft=draft, status_code=422)
+    service.create_note(data, actor="web")
+    return grid(request, q, template="_board.html", headers=toast("Note added."))
 
 
 @router.post("/notes/{ref}/delete", response_class=HTMLResponse)
-def delete_note(request: Request, ref: str):
+def delete_note(request: Request, ref: str, q: str = Form("")):
     service = request.app.state.service
+    q = q.strip()
     try:
         service.delete_note(ref, actor="web")
     except DomainError as exc:
-        return error_response(request, exc, fragment=True)
-    return render(request, "_grid.html",
-                  notes=service.list_notes(limit=BOARD_LIMIT), q="",
-                  oob_trash_count=service.count_trash(),
-                  headers=toast("Note moved to the trash."))
+        return grid(request, q, error=str(exc), status_code=STATUS[type(exc)])
+    return grid(request, q, headers=toast("Note moved to the trash."))
+
+
+@router.get("/notes/{ref}", response_class=HTMLResponse)
+def view_note(request: Request, ref: str):
+    try:
+        note = request.app.state.service.get_note(ref)
+    except DomainError as exc:
+        return dialog_error(request, exc)
+    return render(request, "_view_dialog.html", note=note)
 
 
 @router.get("/notes/{ref}/edit", response_class=HTMLResponse)
 def edit_dialog(request: Request, ref: str):
-    service = request.app.state.service
     try:
-        note = service.get_note(ref)
+        note = request.app.state.service.get_note(ref)
     except DomainError as exc:
         return dialog_error(request, exc)
     return render(request, "_edit_dialog.html", note=note, draft=None, latest=None)
 
 
 @router.post("/notes/{ref}", response_class=HTMLResponse)
-async def update_note(request: Request, ref: str):
+def update_note(request: Request, ref: str, expected_version: str = Form(""),
+                title: str = Form(""), body: str = Form(""), color: str = Form("default"),
+                q: str = Form("")):
     service = request.app.state.service
+    q = q.strip()
+    draft = {"title": title, "body": body, "color": color}
     try:
         note = service.get_note(ref)
     except DomainError as exc:
-        return dialog_error(request, exc)
-    form = await request.form()
-    draft = {
-        "title": form_text(form, "title"),
-        "body": form_text(form, "body"),
-        "color": form_text(form, "color") or "default",
-    }
+        return edit_dialog_again(request, note=None, draft=draft, error=str(exc),
+                                 status_code=STATUS[type(exc)])
     try:
-        data = NoteUpdate.model_validate({
-            "expected_version": form_text(form, "expected_version"),
-            "title": draft["title"],
-            "body": draft["body"],
-            "color": draft["color"],
-        })
+        data = NoteUpdate.model_validate({"expected_version": expected_version, "title": title,
+                                          "body": body, "color": color})
     except ValidationError as exc:
-        message = exc.errors()[0]["msg"].removeprefix("Value error, ")
-        return render(request, "_edit_dialog.html", note=note, draft=draft,
-                      latest=None, error=message, status_code=422,
-                      headers={"HX-Retarget": "#dialogBody"})
+        return edit_dialog_again(request, note=note, draft=draft,
+                                 error=validation_message(exc), status_code=422)
     try:
         service.update_note(ref, data, actor="web")
     except VersionConflict as exc:
-        return render(request, "_edit_dialog.html", note=exc.current, draft=draft,
-                      latest=exc.current,
-                      warning=("This note changed while you were editing. "
-                               "The latest version is shown below."),
-                      status_code=200, headers={"HX-Retarget": "#dialogBody"})
+        return edit_dialog_again(request, note=exc.current, draft=draft, latest=exc.current,
+                                 warning=("This note changed while you were editing. "
+                                          "The latest version is shown below."),
+                                 status_code=200)
+    except NoteInTrash as exc:
+        return edit_dialog_again(request, note=note, draft=draft, error=str(exc),
+                                 status_code=STATUS[type(exc)])
     except DomainError as exc:
-        return dialog_error(request, exc)
+        return edit_dialog_again(request, note=None, draft=draft, error=str(exc),
+                                 status_code=STATUS[type(exc)])
     headers = {"HX-Trigger-After-Swap": json.dumps({"closeDialog": True}),
                **toast("Note saved.")}
-    return render(request, "_grid.html",
-                  notes=service.list_notes(limit=BOARD_LIMIT), q="",
-                  oob_trash_count=service.count_trash(), headers=headers)
+    return grid(request, q, headers=headers)
 
 
 @router.get("/trash", response_class=HTMLResponse)
@@ -205,9 +213,5 @@ def purge_note(request: Request, ref: str):
 
 @router.post("/trash/empty", response_class=HTMLResponse)
 def empty_trash(request: Request):
-    service = request.app.state.service
-    try:
-        service.empty_trash(actor="web")
-    except DomainError as exc:
-        return trash_list(request, error=str(exc), status_code=STATUS[type(exc)])
+    request.app.state.service.empty_trash(actor="web")
     return trash_list(request, message="Trash emptied.")

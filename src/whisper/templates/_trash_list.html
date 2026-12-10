@@ -10,5 +10,8 @@
     <a class="btn btn-quiet" href="/">Back to the board</a>
   </div>
   {% endif %}
-  {% if oob_trash_count is defined %}<span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>{% endif %}
+  {% if oob_trash_count is defined %}
+  <span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>
+  {% with trash_count=oob_trash_count, oob=True %}{% include "_empty_button.html" %}{% endwith %}
+  {% endif %}
 </div>

@@ -27,3 +27,10 @@ def test_missing_db_path():
 def test_unknown_time_zone():
     with pytest.raises(StartupError, match="Mars/Olympus"):
         Settings.from_env({"WHISPER_DB_PATH": "x.db", "TZ": "Mars/Olympus"})
+
+
+def test_allowed_hosts():
+    s = Settings.from_env({"WHISPER_DB_PATH": "x.db",
+                           "WHISPER_ALLOWED_HOSTS": " 192.168.1.10, Whisper.LAN ,"})
+    assert s.allowed_hosts == ("192.168.1.10", "whisper.lan")
+    assert Settings.from_env({"WHISPER_DB_PATH": "x.db"}).allowed_hosts == ()

@@ -14,6 +14,7 @@ class Settings:
     db_path: Path
     commit: str = "dev"
     tz: str = "UTC"
+    allowed_hosts: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -27,4 +28,10 @@ class Settings:
             ZoneInfo(tz)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise StartupError(f"unknown time zone: {tz}") from exc
-        return cls(db_path=Path(raw), commit=env.get("WHISPER_COMMIT") or "dev", tz=tz)
+        hosts = tuple(
+            host.strip().lower()
+            for host in (env.get("WHISPER_ALLOWED_HOSTS") or "").split(",")
+            if host.strip()
+        )
+        return cls(db_path=Path(raw), commit=env.get("WHISPER_COMMIT") or "dev", tz=tz,
+                   allowed_hosts=hosts)

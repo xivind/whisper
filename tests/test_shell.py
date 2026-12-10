@@ -72,3 +72,13 @@ def test_utc():
     assert utc(FIXED_NOW) == "2026-12-10 12:00 UTC"
     assert utc(FIXED_NOW, "Europe/Oslo") == "2026-12-10 13:00 CET"
     assert utc(None) == "never"
+
+
+def test_ago_uses_the_display_time_zone():
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc)   # 00:30 on the 11th in Oslo
+    then = datetime(2026, 12, 9, 22, 0, tzinfo=timezone.utc)    # 23:00 on the 9th in Oslo
+    assert ago(then, now) == "yesterday"
+    assert ago(then, now, "Europe/Oslo") == "2 days ago"
+    old = datetime(2026, 11, 30, 23, 30, tzinfo=timezone.utc)
+    assert ago(old, now, "Europe/Oslo") == "2026-12-01"

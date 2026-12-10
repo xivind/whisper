@@ -1,19 +1,20 @@
 {% from "_colors.html" import swatches %}
 {% from "_icons.html" import icon %}
-<form hx-post="/notes/{{ note.id }}" hx-target="#boardRegion" hx-swap="outerHTML">
+{# note is None when the note no longer exists: the draft stays visible to copy. #}
+<form{% if note %} hx-post="/notes/{{ note.id }}" hx-target="#boardRegion" hx-swap="outerHTML" hx-include="#search"{% endif %}>
   <div class="dlg-head">
     <h2 class="dlg-title" id="dialogTitle">Edit note</h2>
     <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
   </div>
   <div class="dlg-body">
-    <input type="hidden" name="expected_version" value="{{ note.version }}">
+    {% if note %}<input type="hidden" name="expected_version" value="{{ note.version }}">{% endif %}
     {% if warning %}
     <div class="conflict" role="alert">
       {{ icon("alert-triangle", 18) }}
       <p>{{ warning }}</p>
     </div>
     {% endif %}
-    {% if error %}<div class="alert-error" role="alert">{{ error }}</div>{% endif %}
+    {% if error %}<div class="alert-error" role="alert">{{ error }}{% if not note %} Your text is below; copy it before you close this.{% endif %}</div>{% endif %}
     <div>
       <label class="label" for="edit-title">Title</label>
       <input class="field" id="edit-title" name="title" type="text" maxlength="200"
@@ -21,29 +22,31 @@
     </div>
     <div>
       <label class="label" for="edit-body">Note</label>
+      {# The newline after the tag is required: HTML drops the first one inside a textarea. #}
       <textarea class="field" id="edit-body" name="body" rows="8" maxlength="100000"
-                required>{{ draft.body if draft else note.body }}</textarea>
+                required>
+{{ draft.body if draft else note.body }}</textarea>
     </div>
     <div class="swatch-group">
       <span class="label" id="edit-colour">Colour</span>
-      {{ swatches(draft.color if draft else note.color) }}
+      {{ swatches(draft.color if draft else note.color, "edit-colour") }}
     </div>
     {% if latest %}
     <section class="latest" aria-label="Latest version">
       <div class="latest-head">
-        <span>Latest version · {{ latest.updated_at|ago(now) }}</span>
+        <span>Latest version · {{ latest.updated_at|ago(now, tz) }}</span>
         <span class="badge-author">
           {{ icon("bot" if latest.author_type.value == "agent" else "user", 14) }}
           {{ latest.author_type.value|capitalize }}{% if latest.author_name %} · {{ latest.author_name }}{% endif %}
         </span>
       </div>
-      <p class="latest-title">{{ latest.title or latest.body.splitlines()[0] }}</p>
+      <p class="latest-title">{{ latest|card_title }}</p>
       <p class="latest-body">{{ latest.body }}</p>
     </section>
     {% endif %}
   </div>
   <div class="dlg-foot">
     <button class="btn btn-quiet" type="button" data-close-dialog>Cancel</button>
-    <button class="btn btn-primary" type="submit">Save</button>
+    <button class="btn btn-primary" type="submit"{% if not note %} disabled{% endif %}>Save</button>
   </div>
 </form>

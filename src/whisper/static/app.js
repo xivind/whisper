@@ -90,7 +90,7 @@ document.body.addEventListener("closeDialog", () => {
   if (dialog.open) dialog.close();
 });
 
-// A closed dialog is emptied, so a key shown once does not stay in the page.
+// A closed dialog is emptied, so the next one starts clean and a stale form cannot be saved.
 dialog.addEventListener("close", () => {
   dialogBody.innerHTML = "";
 });

@@ -29,7 +29,12 @@ cp .env.example .env
 ```
 
 Open `http://<LAN-IP>:8007`. `HOST_PORT` defaults to 8007. The database lives in the named
-volume `whisper-data`, at `/data/whisper.db` inside the container.
+volume `whisper-data`, at `/data/whisper.db` inside the container. The script builds the new
+image before it replaces the running container, so a failed build leaves the old one running.
+
+The container runs as an unprivileged user (uid 10001). A new `whisper-data` volume takes its
+ownership from the image. A volume created by an earlier root-run container needs
+`docker run --rm -v whisper-data:/data alpine chown -R 10001:10001 /data` once.
 
 ```bash
 docker logs whisper
@@ -42,6 +47,7 @@ Environment names (see `.env.example`):
 |---|---|
 | `WHISPER_BIND` | The host's LAN address to publish; required by `create-container-whisper.sh` |
 | `HOST_PORT` | The host port; defaults to 8007 |
+| `WHISPER_ALLOWED_HOSTS` | Extra host names, comma-separated, that may reach Whisper besides `WHISPER_BIND` and loopback (e.g. a LAN DNS name). See Security |
 | `WHISPER_DB_PATH` | The database file; `./data/whisper.db` locally, `/data/whisper.db` in the container |
 | `TZ` | The time zone used to display times; defaults to UTC |
 
@@ -110,11 +116,20 @@ anyone who can reach the port can read, create, edit, trash, restore and permane
 every note, and can claim any author. Do not expose the port to the internet, do not
 port-forward it, and run Whisper only on a trusted network.
 
-A state-changing web request whose `Origin` header is present and whose host does not match
-the request's `Host` is rejected with 403. This is not authentication; it stops an unrelated
-web page from quietly writing. `/mcp` is not checked. If the trust assumption changes (guest
-Wi-Fi, a port forward, a cloud VM), authentication and TLS are a design change, not a
-settings toggle.
+Two cheap checks stop web pages you visit from using Whisper through your browser. Neither is
+authentication.
+
+- **Host allowlist.** Every request, `/mcp` included, must name an allowed host in its `Host`
+  header: loopback (`127.0.0.1`, `localhost`, `::1`), the bind address, or a name listed in
+  `WHISPER_ALLOWED_HOSTS`. Anything else gets 400. This defeats DNS rebinding, where a
+  malicious site points its own domain at your LAN address so your browser lets its page read
+  and write Whisper. If you open Whisper by a host name, add that name.
+- **Origin check.** A state-changing web request whose `Origin` header is present and whose
+  host does not match the request's `Host` is rejected with 403. This stops an unrelated web
+  page from quietly posting a form. `/mcp` is not checked.
+
+If the trust assumption changes (guest Wi-Fi, a port forward, a cloud VM), authentication and
+TLS are a design change, not a settings toggle.
 
 ## Before production: backup
 
@@ -141,7 +156,10 @@ uv run pytest --cov=whisper --cov-report=term-missing
 
 Coverage is gated at 85%. To add a migration, bump `SCHEMA_VERSION` in
 `src/whisper/migrations.py` and append a step to `STEPS`; the runner applies the missing
-steps in one transaction and rolls back if a step fails. Add a test for the new step.
+steps in one transaction and rolls back if a step fails. Each step is frozen: it states its
+own SQL or migrator calls and never builds tables from the live `Note` model, so later model
+changes cannot break a fresh database. A database at a newer version than the code refuses
+to start. Add a test for the new step.
 
 The design and plan live in `docs/superpowers/`; read the spec before changing behavior.
 
@@ -151,3 +169,15 @@ Tests run with `uv run pytest`, without Docker, network access or a running serv
 test gets a temporary SQLite database. The clock is injected and fixed, so timestamps and
 relative times are exact. Web tests use FastAPI's `TestClient`; MCP tests call the `Tools`
 methods directly. One smoke test mounts the app and checks that `/mcp` answers.
+
+`TestClient` cannot see what htmx does with a response, so `tests/test_browser.py` drives a
+real Chromium against a live server: the edit dialog, a version conflict, the 5-second poll,
+search and the trash. It needs the optional `browser` dependency group and a system Chromium,
+and skips itself without them:
+
+```bash
+uv run --group browser pytest tests/test_browser.py
+```
+
+Set `WHISPER_CHROMIUM` to the browser's path if it is not on `PATH` as `chromium`. Run it
+after any change to templates, `app.js` or the htmx headers the routes send.

@@ -1,12 +1,13 @@
 {% from "_icons.html" import icon %}
 <article class="note-card note-{{ note.color.value }}">
   <div class="note-head">
-    <h3 class="note-title">{{ note.title or note.body.splitlines()[0] }}</h3>
+    <h3 class="note-title"><button class="note-open" type="button" hx-get="/notes/{{ note.id }}"
+        hx-target="#dialogBody" hx-swap="innerHTML">{{ note|card_title }}</button></h3>
     <div class="note-actions">
       <button class="icon-btn" type="button" aria-label="Edit note"
-              hx-get="/notes/{{ note.id }}/edit" hx-target="#dialogBody">{{ icon("pencil", 18) }}</button>
+              hx-get="/notes/{{ note.id }}/edit" hx-target="#dialogBody" hx-swap="innerHTML">{{ icon("pencil", 18) }}</button>
       <form hx-post="/notes/{{ note.id }}/delete" hx-target="#boardRegion" hx-swap="outerHTML"
-            hx-confirm="Move this note to the trash?">
+            hx-include="#search" hx-confirm="Move this note to the trash?">
         <button class="icon-btn" type="submit" aria-label="Delete note">{{ icon("trash-2", 18) }}</button>
       </form>
     </div>
@@ -18,7 +19,7 @@
       {{ "Agent" if note.author_type.value == "agent" else "Human" }}{% if note.author_name %} · {{ note.author_name }}{% endif %}
     </span>
     <time class="note-time" datetime="{{ note.updated_at.isoformat() }}"
-          title="{{ note.updated_at|utc(tz) }}">{{ note.updated_at|ago(now) }}</time>
+          title="{{ note.updated_at|utc(tz) }}">{{ note.updated_at|ago(now, tz) }}</time>
   </div>
   <div class="note-meta note-meta--id">
     <button class="note-id" type="button" data-copy="{{ note.id }}" aria-label="Copy id {{ note.id }}">

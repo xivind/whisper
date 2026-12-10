@@ -14,9 +14,7 @@
   <a class="btn btn-quiet" href="/">Back to board</a>
   <form hx-post="/trash/empty" hx-target="#trashRegion" hx-swap="outerHTML"
         hx-confirm="Delete every note in the trash forever?">
-    <button class="btn btn-danger" type="submit"{% if trash_count == 0 %} disabled{% endif %}>
-      {{ icon("trash-2", 18) }} Empty trash
-    </button>
+    {% include "_empty_button.html" %}
   </form>
 </div>
 {% include "_trash_list.html" %}

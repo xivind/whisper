@@ -1,6 +1,6 @@
 {% from "_icons.html" import icon %}
 <div id="boardRegion"
-     hx-get="/notes?q={{ q|urlencode }}"
+     hx-get="/notes?q={{ q|urlencode }}&amp;fp={{ fp }}"
      hx-trigger="every 5s [document.visibilityState === 'visible']"
      hx-swap="outerHTML">
   {% if error is defined %}{% include "_error.html" %}{% endif %}

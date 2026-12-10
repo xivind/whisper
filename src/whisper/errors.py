@@ -25,11 +25,12 @@ class NoteNotFound(DomainError):
 
 
 class AmbiguousId(DomainError):
-    def __init__(self, candidates: list[tuple[str, str]]) -> None:
+    def __init__(self, candidates: list[tuple[str, str]], *, more: bool = False) -> None:
         self.candidates = candidates
         self.message = (
             "That prefix matches more than one note: "
             + ", ".join(f"{note_id} ({title})" for note_id, title in candidates)
+            + (", and more" if more else "")
             + ". Use more characters."
         )
 

@@ -39,8 +39,11 @@ def _blank_to_none(value: str | None) -> str | None:
 
 
 def _require_text(value: Any) -> Any:
-    if isinstance(value, str) and not value.strip():
-        raise ValueError("A note needs some text.")
+    if isinstance(value, str):
+        # Browsers submit textareas with CRLF; agents send LF. Store one form.
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+        if not value.strip():
+            raise ValueError("A note needs some text.")
     return value
 
 

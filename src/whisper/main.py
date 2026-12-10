@@ -18,6 +18,9 @@ from whisper.templating import STATIC
 from whisper.web.routes import router
 
 STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
+# Loopback names are always accepted: the container's health check uses them, and a DNS
+# rebinding attack can never produce them, because the browser sends the attacker's name.
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 async def _purge_loop(service: Service) -> None:
@@ -28,6 +31,27 @@ async def _purge_loop(service: Service) -> None:
         except Exception:
             log.exception("purge failed")
         await asyncio.sleep(3600)
+
+
+def host_guard(allowed_hosts: tuple[str, ...]):
+    """Refuse a request whose Host header names a host we do not serve.
+
+    A DNS rebinding attack points the attacker's own domain at this server, so the
+    browser treats the attacker's page and Whisper as one origin. The Host header still
+    carries the attacker's domain, and that is what this check refuses, on every path
+    including /mcp.
+    """
+    allowed = LOOPBACK | {host.lower() for host in allowed_hosts}
+
+    async def guard(request: Request, call_next):
+        hostname = urlsplit("//" + request.headers.get("host", "")).hostname
+        if hostname not in allowed:
+            return JSONResponse(
+                {"detail": "Unknown host. Add it to WHISPER_ALLOWED_HOSTS."}, status_code=400
+            )
+        return await call_next(request)
+
+    return guard
 
 
 async def same_origin(request: Request, call_next):
@@ -71,6 +95,7 @@ def create_app(settings: Settings, *, clock: Clock = utcnow, start_purge: bool =
     app.state.clock = clock
     app.middleware("http")(same_origin)
     app.middleware("http")(mcp_get_not_allowed)
+    app.middleware("http")(host_guard(settings.allowed_hosts))  # added last, so it runs first
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(router)
 
@@ -84,6 +109,7 @@ def create_app(settings: Settings, *, clock: Clock = utcnow, start_purge: bool =
 
     app.mount("/", mcp.streamable_http_app(
         stateless_http=True,
+        # host_guard above already refuses unknown hosts on /mcp too.
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     ))
     return app

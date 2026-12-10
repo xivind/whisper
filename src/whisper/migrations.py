@@ -4,7 +4,7 @@ from peewee import IntegerField, Model
 from playhouse.migrate import SqliteMigrator
 
 from whisper.db import database
-from whisper.models import Note
+from whisper.settings import StartupError
 
 SCHEMA_VERSION = 1
 
@@ -17,8 +17,22 @@ class SchemaMigration(Model):
         table_name = "schema_migrations"
 
 
+# Each step is frozen: it states the schema as it was at that version and never reads the
+# live Note model, so a later step that changes the model cannot break a fresh database.
+NOTES_V1 = (
+    'CREATE TABLE "notes" ("id" TEXT NOT NULL PRIMARY KEY, "title" TEXT, '
+    '"body" TEXT NOT NULL, "author_type" TEXT NOT NULL, "author_name" TEXT, '
+    '"color" TEXT NOT NULL, "created_at" TEXT NOT NULL, "updated_at" TEXT NOT NULL, '
+    '"deleted_at" TEXT, "version" INTEGER NOT NULL, "extra" TEXT, '
+    '"search_text" TEXT NOT NULL)',
+    'CREATE INDEX "note_updated_at" ON "notes" ("updated_at")',
+    'CREATE INDEX "note_deleted_at" ON "notes" ("deleted_at")',
+)
+
+
 def _create_notes(migrator: SqliteMigrator) -> None:
-    Note.create_table()
+    for sql in NOTES_V1:
+        database.execute_sql(sql)
 
 
 STEPS: tuple[Callable[[SqliteMigrator], None], ...] = (_create_notes,)
@@ -29,6 +43,11 @@ def migrate() -> None:
         database.create_tables([SchemaMigration], safe=True)
         row = SchemaMigration.select().first()
         current = row.version if row else 0
+        if current > SCHEMA_VERSION:
+            raise StartupError(
+                f"the database is at schema version {current}, newer than this build "
+                f"({SCHEMA_VERSION}); run a newer image"
+            )
         migrator = SqliteMigrator(database.obj)
         for step in STEPS[current:SCHEMA_VERSION]:
             step(migrator)

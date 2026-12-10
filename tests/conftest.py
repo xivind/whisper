@@ -20,7 +20,8 @@ class FakeClock:
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(db_path=tmp_path / "whisper.db", commit="test-commit")
+    return Settings(db_path=tmp_path / "whisper.db", commit="test-commit",
+                    allowed_hosts=("testserver",))
 
 
 @pytest.fixture

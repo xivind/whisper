@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 
-def ago(then: datetime | None, now: datetime) -> str:
+def ago(then: datetime | None, now: datetime, tz: str = "UTC") -> str:
     if then is None:
         return "never"
-    then = then.astimezone(timezone.utc)
-    now = now.astimezone(timezone.utc)
+    zone = ZoneInfo(tz)  # "yesterday" and dates are in the display time zone
+    then = then.astimezone(zone)
+    now = now.astimezone(zone)
     seconds = (now - then).total_seconds()
     if seconds < 60:
         return "just now"
@@ -38,3 +39,10 @@ def utc(then: datetime | None, tz: str = "UTC") -> str:
     if then is None:
         return "never"
     return then.astimezone(ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M %Z")
+
+
+def card_title(note) -> str:
+    """The title, or else the first line of the body that has text."""
+    if note.title:
+        return note.title
+    return next((line.strip() for line in note.body.splitlines() if line.strip()), "")

@@ -1,0 +1,159 @@
+"""The board in a real browser: htmx swaps, the dialog, the poll and the search.
+
+TestClient cannot see what htmx does with a response (attribute inheritance, retargets,
+swap styles), so these tests drive Chromium against a live server. They need the
+`browser` dependency group and a system Chromium, and skip without them:
+
+    uv run --group browser pytest tests/test_browser.py
+
+Set WHISPER_CHROMIUM to the browser's path if it is not on PATH as chromium.
+"""
+
+import os
+import re
+import shutil
+import socket
+import threading
+import time
+
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+CHROMIUM = os.environ.get("WHISPER_CHROMIUM") or next(
+    (path for name in ("chromium", "chromium-browser", "google-chrome")
+     if (path := shutil.which(name))), None)
+if CHROMIUM is None:
+    pytest.skip("no Chromium found; set WHISPER_CHROMIUM", allow_module_level=True)
+
+
+@pytest.fixture
+def server(tmp_path):
+    import uvicorn
+
+    from whisper.main import create_app
+    from whisper.settings import Settings
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    app = create_app(Settings(db_path=tmp_path / "whisper.db"), start_purge=False)
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not srv.started:
+        assert time.monotonic() < deadline, "server did not start"
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}", app.state.service
+    srv.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture
+def page():
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROMIUM, args=["--no-sandbox"])
+        tab = browser.new_page()
+        tab.on("dialog", lambda d: d.accept())  # hx-confirm
+        errors = []
+        tab.on("console", lambda m: errors.append(m.text) if "htmx" in m.text else None)
+        yield tab
+        browser.close()
+        assert not errors, errors
+
+
+def note(service, body="first body", **values):
+    from whisper.schemas import NoteCreate
+
+    return service.create_note(NoteCreate(body=body, author_type="agent", **values),
+                               actor="mcp:agent")
+
+
+def dialog_open(page):
+    return page.evaluate("document.getElementById('dialog').open")
+
+
+def test_edit_survives_a_conflict_and_works_again(server, page):
+    from whisper.schemas import NoteUpdate
+
+    base, service = server
+    n = note(service, title="Alpha")
+    page.goto(base)
+    page.click('button[aria-label="Edit note"]')
+    page.wait_for_selector("dialog[open] #edit-body")
+    page.fill("#edit-body", "human draft")
+    service.update_note(n.id, NoteUpdate(expected_version=1, body="agent change"),
+                        actor="mcp:agent")
+    page.click("dialog button[type=submit]")
+    page.wait_for_selector("dialog .conflict")
+    assert page.locator("#dialogBody").count() == 1
+    assert page.input_value("#edit-body") == "human draft"
+    assert "agent change" in page.inner_text("dialog .latest-body")
+    page.click("dialog button[type=submit]")  # the deliberate overwrite
+    page.wait_for_function("!document.getElementById('dialog').open")
+    assert service.get_note(n.id).body == "human draft"
+    page.click('button[aria-label="Edit note"]')
+    page.wait_for_selector("dialog[open] #edit-body")
+    assert page.input_value("#edit-body") == "human draft"
+
+
+def test_the_title_opens_the_whole_note_and_leads_to_edit(server, page):
+    base, service = server
+    note(service, body="\n".join(f"line {i}" for i in range(30)), title="Long")
+    page.goto(base)
+    page.click(".note-open")
+    page.wait_for_selector("dialog[open] .view-body")
+    assert "line 29" in page.inner_text(".view-body")
+    page.click("dialog >> text=Edit")
+    page.wait_for_selector("dialog[open] #edit-body")
+    assert dialog_open(page)
+
+
+def test_the_poll_keeps_the_selection_while_nothing_changes(server, page):
+    base, service = server
+    note(service)
+    page.goto(base)
+    page.evaluate("""() => { const r = document.createRange();
+        r.selectNodeContents(document.querySelector('.note-body'));
+        getSelection().removeAllRanges(); getSelection().addRange(r); }""")
+    with page.expect_response(lambda r: "/notes?" in r.url and r.status == 204, timeout=8000):
+        pass
+    assert page.evaluate("getSelection().toString()") == "first body"
+
+
+def test_the_poll_shows_an_agent_note(server, page):
+    base, service = server
+    page.goto(base)
+    note(service, body="from an agent")
+    page.wait_for_selector("text=from an agent", timeout=8000)
+
+
+def test_a_save_during_a_search_keeps_the_filter(server, page):
+    base, service = server
+    note(service, body="alpha note")
+    note(service, body="beta note")
+    page.goto(base)
+    page.fill("#search", "beta")
+    page.wait_for_function("document.querySelectorAll('.note-card').length === 1")
+    page.click('button[aria-label="Edit note"]')
+    page.wait_for_selector("dialog[open] #edit-body")
+    page.fill("#edit-body", "beta edited")
+    page.click("dialog button[type=submit]")
+    page.wait_for_selector("text=beta edited")
+    assert page.locator(".note-card").count() == 1
+    assert re.search(r"q=beta", page.get_attribute("#boardRegion", "hx-get"))
+
+
+def test_delete_restore_and_the_trash_controls(server, page):
+    base, service = server
+    note(service, body="to the trash")
+    page.goto(base)
+    page.click('button[aria-label="Delete note"]')
+    page.wait_for_function("document.getElementById('trashCount').textContent.trim() === '1'")
+    page.goto(base + "/trash")
+    assert page.is_enabled("#emptyTrash")
+    page.click("text=Restore")
+    page.wait_for_selector("text=The trash is empty.")
+    assert page.is_disabled("#emptyTrash")
+    assert page.inner_text("#trashCount").strip() == "0"

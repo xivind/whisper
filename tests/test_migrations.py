@@ -31,3 +31,27 @@ def test_a_failing_step_rolls_back(db, monkeypatch):
         migrate()
     assert SchemaMigration.select().first().version == 1
     assert not database.table_exists("should_not_exist")
+
+
+def test_step_one_does_not_depend_on_the_live_model(tmp_path, monkeypatch):
+    from whisper.db import open_database
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("step 1 must not build the table from the current model")
+
+    monkeypatch.setattr(Note, "create_table", refuse)
+    open_database(tmp_path / "fresh.db")
+    try:
+        assert Note.table_exists()
+        assert database.table_exists("notes")
+    finally:
+        database.close()
+
+
+def test_a_newer_database_refuses_to_start(db):
+    from whisper.settings import StartupError
+
+    SchemaMigration.update(version=SCHEMA_VERSION + 1).execute()
+    with pytest.raises(StartupError, match="newer"):
+        migrate()
+    assert SchemaMigration.select().first().version == SCHEMA_VERSION + 1

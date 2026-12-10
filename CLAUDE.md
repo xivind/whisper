@@ -24,6 +24,8 @@ The design and plan live in `docs/superpowers/`; read the spec before changing b
 - Install: `uv sync` (creates `.venv` from `uv.lock`). Add packages with `uv add`; never edit
   `uv.lock` by hand.
 - Tests: `uv run pytest`
+- Browser tests: `uv run --group browser pytest tests/test_browser.py` (needs a system
+  Chromium; run after touching templates, `app.js` or htmx response headers)
 - Coverage: `uv run pytest --cov=whisper --cov-report=term-missing`
 - Run locally: `./run-whisper.sh`, then open http://127.0.0.1:8000
 - Container: `./create-container-whisper.sh` (needs Docker and a `.env` file; the owner's
@@ -54,12 +56,13 @@ uv.lock
 src/whisper/
   __init__.py
   __main__.py      python -m whisper: uvicorn with the app's log config
-  main.py          create_app(settings, clock), app_from_env(), lifespan, mounts, /health
-  settings.py      Settings.from_env; DB path, commit and display time zone
+  main.py          create_app(settings, clock), app_from_env(), lifespan, host and origin
+                   checks, mounts, /health
+  settings.py      Settings.from_env; DB path, commit, display time zone, allowed hosts
   clock.py         utcnow and the Clock type
   logging_setup.py one UTC format for the app and uvicorn
   db.py            DatabaseProxy, SQLite pragmas, UTCDateTime
-  migrations.py    schema_migrations, SCHEMA_VERSION, STEPS, playhouse.migrate
+  migrations.py    schema_migrations, SCHEMA_VERSION, frozen STEPS, playhouse.migrate
   models.py        Peewee Note model
   schemas.py       NoteCreate, NoteUpdate, NoteOut, enums
   errors.py        domain exceptions and shared messages
@@ -70,9 +73,10 @@ src/whisper/
   healthcheck.py   Docker health check: python -m whisper.healthcheck
   web/
     routes.py      full pages, htmx fragments and POST actions
-    filters.py     ago, absolute time, body preview
-  templates/       base.html, board.html, trash.html, _board.html, _card.html,
-                   _composer.html, _edit_dialog.html, _trash_card.html, ...
+    filters.py     ago, absolute time, purge countdown, card title
+  templates/       base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
+                   _composer.html, _edit_dialog.html, _view_dialog.html, _trash_card.html,
+                   _trash_list.html, _empty_button.html, ...
   static/          app.css, app.js, vendor/
 tests/
 ```
@@ -86,6 +90,8 @@ tests/
 - `NoteUpdate.expected_version` is required. A mismatch raises `VersionConflict` carrying the
   current note. Callers read the note first and send the version they saw; there is no blind
   overwrite on either surface.
+- An update counts only values that differ from the stored ones. A save that repeats the
+  current values returns the note unchanged and does not bump the version.
 - Delete moves a note to the trash by setting `deleted_at`. Trashed notes are purged
   automatically 48 hours after deletion; restore and permanent delete are available from both
   surfaces.
@@ -94,6 +100,20 @@ tests/
   `VACUUM`. The guarantee covers the live database file and its WAL only. It does not reach
   volume backups, filesystem or VM snapshots, or storage the hardware has not physically
   overwritten. A note that must never be recoverable at rest does not belong on this board.
+
+## Web mechanics that are easy to break
+
+- htmx attributes are inherited. `#boardRegion` has `hx-swap="outerHTML"`, so any trigger
+  inside it that targets `#dialogBody` must say `hx-swap="innerHTML"`.
+- A route that answers into the dialog sends `HX-Retarget: #dialogBody` **and**
+  `HX-Reswap: innerHTML` (`TO_DIALOG` in `web/routes.py`); a retarget alone keeps the
+  form's `outerHTML` and destroys `#dialogBody`.
+- Failed saves re-render the edit dialog with the human's draft; no error path may drop it.
+- The board poll sends a fingerprint (`fp`) and gets 204 while nothing changed, so focus and
+  text selection survive. Anything new that the grid renders must be in the fingerprint.
+- Forms that refresh the grid include `#search`, so a save keeps the current filter.
+- A `<textarea>` needs a newline right after its opening tag, or a leading newline in the
+  body is lost.
 
 ## Before production: backup
 
@@ -116,6 +136,9 @@ thing; sentence case; no emoji; Lucide icons; anything tappable is at least 44 p
   no other port.
 - Never store secrets, tokens, personal paths, hostnames or LAN addresses in the repository
   or in notes. `.env` is ignored; `.env.example` lists names only.
+- Every request, `/mcp` included, must carry an allowed `Host`: loopback, the bind address or
+  a name in `WHISPER_ALLOWED_HOSTS`; otherwise 400. This defeats DNS rebinding. Do not
+  remove it or widen it to a wildcard.
 - On web routes, a state-changing request whose `Origin` header is present and whose host does
   not match the request's `Host` is rejected with 403. This is not authentication; it stops
   an unrelated web page from quietly writing. `/mcp` is not checked.
@@ -135,16 +158,19 @@ Test files:
   invalid refs.
 - `test_schemas.py`: create/update defaults and validation, size limits, colour tokens,
   `purge_at`, stable error messages.
-- `test_settings.py`: defaults, overrides, missing `WHISPER_DB_PATH`, unknown time zone.
+- `test_settings.py`: defaults, overrides, missing `WHISPER_DB_PATH`, unknown time zone,
+  allowed hosts.
 - `test_db.py`: pragmas including `secure_delete`, UTC datetime round-trip, health 200 and
   503.
 - `test_migrations.py`: fresh database at version 1, idempotent re-run, a failing step rolls
-  back.
+  back, step 1 independent of the live model, a newer database refuses to start.
 - `test_service.py`: create, get, list filters/search/order, partial update, version
   conflicts, delete/restore/purge, the 48-hour boundary, empty trash, logging without the
   body, and erasure from the database file and WAL.
 - `test_web.py`: board, create, search, edit dialog, conflict with the draft kept, trash,
-  restore, purge, empty trash, HTML escaping, URL linkification and the `Origin` check.
+  restore, purge, empty trash, HTML escaping, URL linkification, the `Origin` and `Host`
+  checks, dialog swap headers, drafts kept on every error, the poll's 204, search kept on
+  save, and the view dialog.
 - `test_shell.py`: no internet assets, commit cache-busting, the dialog and toast shell, the
   page scripts' mechanics, and the time filters.
 - `test_mcp.py`: tool registration and descriptions, every tool's happy path, `ToolError`
@@ -152,8 +178,12 @@ Test files:
 - `test_parity.py`: the same scenario through both adapters, matching results and error text,
   the shared service object, and the same operation set.
 - `test_healthcheck.py`: `check()` accepts an ok response and rejects a bad body or an error.
+- `test_scripts.py`: `create-container-whisper.sh` refuses wildcard binds before any docker
+  call, builds before replacing, and passes the allowed hosts (fake `docker` and `git`).
+- `test_browser.py`: Chromium against a live server; skipped without Playwright and Chromium.
 
-Fixtures in `tests/conftest.py`: `settings` (temporary database path and commit), `clock`
+Fixtures in `tests/conftest.py`: `settings` (temporary database path, commit and
+`testserver` as an allowed host), `clock`
 (fixed `FakeClock`), `db` (opened temporary database), `service`, `app` (built with
 `start_purge=False`), `client` (`TestClient`) and `web_service` (the app's service).
 

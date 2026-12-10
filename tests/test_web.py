@@ -229,3 +229,150 @@ def test_empty_trash_removes_everything(client, web_service):
     assert response.status_code == 200
     assert web_service.count_trash() == 0
     assert "The trash is empty." in response.text
+
+
+import re
+
+
+def fingerprint(html):
+    return re.search(r'hx-get="/notes\?q=[^"&]*&amp;fp=([0-9a-f]+)"', html).group(1)
+
+
+def test_dialog_triggers_swap_into_the_dialog_not_over_it(client, web_service):
+    # #boardRegion carries hx-swap="outerHTML", which htmx children inherit. A trigger
+    # aimed at #dialogBody must say innerHTML or it replaces the dialog body itself.
+    note = make(web_service, body="b")
+    html = client.get("/").text
+    for trigger in re.findall(r'<button[^>]*hx-target="#dialogBody"[^>]*>', html):
+        assert 'hx-swap="innerHTML"' in trigger, trigger
+    view = client.get(f"/notes/{note.id}").text
+    for trigger in re.findall(r'<button[^>]*hx-target="#dialogBody"[^>]*>', view):
+        assert 'hx-swap="innerHTML"' in trigger, trigger
+
+
+def test_every_retarget_to_the_dialog_also_reswaps(client, web_service):
+    note = make(web_service, body="original")
+    invalid = client.post(f"/notes/{note.id}", data={"body": "x"})
+    web_service.update_note(note.id, NoteUpdate(expected_version=1, body="agent"), actor="mcp:agent")
+    conflict = client.post(f"/notes/{note.id}", data={"expected_version": "1", "body": "mine"})
+    web_service.delete_note(note.id, actor="web")
+    trashed = client.post(f"/notes/{note.id}", data={"expected_version": "2", "body": "mine"})
+    missing = client.get("/notes/999999/edit")
+    for response in (invalid, conflict, trashed, missing):
+        assert response.headers["HX-Retarget"] == "#dialogBody"
+        assert response.headers["HX-Reswap"] == "innerHTML"
+
+
+def test_a_save_that_changes_nothing_keeps_the_version(client, web_service):
+    note = make(web_service, title="T", body="B", color="blue")
+    client.post(f"/notes/{note.id}", data={"expected_version": "1", "title": "T", "body": "B",
+                                           "color": "blue"})
+    assert web_service.get_note(note.id).version == 1
+
+
+def test_saving_deleting_and_adding_keep_the_search(client, web_service):
+    alpha = make(web_service, body="alpha note")
+    beta = make(web_service, body="beta note")
+    saved = client.post(f"/notes/{alpha.id}", data={"expected_version": "1", "body": "alpha 2",
+                                                    "q": "alpha"}).text
+    assert "alpha 2" in saved and "beta note" not in saved
+    assert 'hx-get="/notes?q=alpha&amp;fp=' in saved
+    added = client.post("/notes", data={"body": "gamma", "q": "alpha"}).text
+    assert "alpha 2" in added and "beta note" not in added and 'value="alpha"' not in added
+    deleted = client.post(f"/notes/{beta.id}/delete", data={"q": "beta"}).text
+    assert "No matches for" in deleted
+
+
+def test_a_note_trashed_while_editing_keeps_the_draft(client, web_service):
+    note = make(web_service, body="b")
+    web_service.delete_note(note.id, actor="web")
+    response = client.post(f"/notes/{note.id}", data={"expected_version": "1", "body": "my draft"})
+    assert response.status_code == 400
+    assert "That note is in the trash. Restore it first." in response.text
+    assert "my draft" in response.text and 'id="edit-body"' in response.text
+
+
+def test_a_note_purged_while_editing_keeps_the_draft(client, web_service):
+    response = client.post("/notes/999999", data={"expected_version": "1", "body": "my draft"})
+    assert response.status_code == 404
+    assert "No note with that id." in response.text
+    assert "my draft" in response.text
+    assert "hx-post" not in response.text  # nothing to save to; the text is there to copy
+
+
+def test_the_poll_answers_204_while_nothing_changed(client, web_service, clock):
+    note = make(web_service, body="b")
+    fp = fingerprint(client.get("/").text)
+    assert client.get("/notes", params={"q": "", "fp": fp}).status_code == 204
+    clock.advance(minutes=2)  # "just now" becomes "2 minutes ago"
+    moved = client.get("/notes", params={"q": "", "fp": fp})
+    assert moved.status_code == 200
+    fp = fingerprint(moved.text)
+    web_service.delete_note(note.id, actor="web")
+    assert client.get("/notes", params={"q": "", "fp": fp}).status_code == 200
+
+
+def test_the_poll_refreshes_the_trash_count(client, web_service):
+    note = make(web_service, body="b")
+    web_service.delete_note(note.id, actor="web")
+    html = client.get("/notes").text
+    assert '<span id="trashCount" hx-swap-oob="true">1</span>' in html
+
+
+def test_the_board_page_has_one_trash_count(client):
+    assert client.get("/").text.count('id="trashCount"') == 1
+
+
+def test_the_web_always_creates_human_notes(client, web_service):
+    client.post("/notes", data={"body": "x", "author_type": "agent", "author_name": "spoof"})
+    note = web_service.list_notes()[0]
+    assert note.author_type.value == "human" and note.author_name is None
+
+
+def test_a_leading_newline_survives_the_edit_dialog(client, web_service):
+    # HTML drops one newline right after <textarea>, so the template must add its own.
+    note = make(web_service, body="\nsecond line")
+    html = client.get(f"/notes/{note.id}/edit").text
+    assert re.search(r'<textarea[^>]*id="edit-body"[^>]*>\n\nsecond line</textarea>', html)
+
+
+def test_a_card_title_falls_back_to_the_first_line_with_text(client, web_service):
+    make(web_service, body="\n\n  Hello\nworld")
+    html = client.get("/").text
+    assert re.search(r'class="note-open"[^>]*>\s*Hello\s*</button>', html)
+
+
+def test_the_view_dialog_shows_the_whole_note(client, web_service):
+    body = "\n".join(f"line {i}" for i in range(30))
+    note = make(web_service, body=body, title="Long")
+    html = client.get(f"/notes/{note.id}").text
+    assert 'id="dialogTitle"' in html and "line 29" in html
+    assert f'hx-get="/notes/{note.id}/edit"' in html
+    web_service.delete_note(note.id, actor="web")
+    trashed = client.get(f"/notes/{note.id}").text
+    assert "line 29" in trashed and "/edit" not in trashed
+    assert client.get("/notes/999999").status_code == 404
+
+
+def test_the_empty_trash_button_follows_the_count(client, web_service):
+    note = make(web_service, body="b")
+    web_service.delete_note(note.id, actor="web")
+    page = client.get("/trash").text
+    assert re.search(r'<button id="emptyTrash"(?![^>]*disabled)[^>]*>', page)
+    emptied = client.post("/trash/empty").text
+    assert re.search(r'<button id="emptyTrash"[^>]*hx-swap-oob="true"[^>]*disabled', emptied)
+
+
+def test_the_colour_group_is_labelled_by_its_own_heading(client, web_service):
+    note = make(web_service, body="b")
+    assert 'aria-labelledby="composer-colour"' in client.get("/").text
+    assert 'aria-labelledby="edit-colour"' in client.get(f"/notes/{note.id}/edit").text
+
+
+def test_an_unknown_host_is_refused_everywhere(client):
+    for method, path in (("get", "/"), ("get", "/health"), ("post", "/mcp")):
+        response = getattr(client, method)(path, headers={"Host": "evil.example:8007"})
+        assert response.status_code == 400, path
+    assert client.get("/health", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+    assert client.get("/health", headers={"Host": "[::1]:8000"}).status_code == 200
+    assert client.get("/health", headers={"Host": "localhost"}).status_code == 200

@@ -19,6 +19,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
+
+# Run as an unprivileged user. /data is created here and owned by that user, so a new
+# named volume mounted on it inherits the ownership.
+RUN useradd --system --uid 10001 --no-create-home whisper \
+    && mkdir /data && chown whisper:whisper /data
+USER whisper
 ARG WHISPER_COMMIT=dev
 ENV WHISPER_COMMIT=$WHISPER_COMMIT
 EXPOSE 8000

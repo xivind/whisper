@@ -254,3 +254,50 @@ def test_a_purged_note_is_gone_from_the_database_and_its_wal(service, tmp_path):
     for path in (db_path, Path(str(db_path) + "-wal")):
         if path.exists():
             assert marker.encode() not in path.read_bytes(), path
+
+
+def test_a_save_with_the_same_values_keeps_the_version(service, clock):
+    note = service.create_note(
+        NoteCreate(body="b", author_type="human", title="t", color="blue", extra={"a": 1}),
+        actor="web")
+    clock.advance(minutes=1)
+    same = service.update_note(note.id, NoteUpdate(expected_version=1, title=" t ", body="b",
+                                                   color="blue", extra={"a": 1}), actor="web")
+    assert same.version == 1 and same.updated_at == note.updated_at
+
+
+def test_an_update_racing_a_trash_is_refused(service, clock, monkeypatch):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    resolve = service._resolve
+    stale = {}
+
+    def resolve_then_trash(ref):
+        found = resolve(ref)
+        if not stale:  # the note is trashed after the service read it
+            stale["done"] = True
+            Note.update(deleted_at=clock.now).where(Note.id == found.id).execute()
+        return found
+
+    monkeypatch.setattr(service, "_resolve", resolve_then_trash)
+    with pytest.raises(NoteInTrash):
+        service.update_note(note.id, NoteUpdate(expected_version=1, body="x"), actor="web")
+    assert Note.get_by_id(note.id).body == "b"
+
+
+def test_an_ambiguous_prefix_lists_up_to_five_candidates(service, monkeypatch):
+    ids = iter([f"jd3aa{c}" for c in "0123456"])
+    monkeypatch.setattr("whisper.service.new_id", lambda: next(ids))
+    for _ in range(7):
+        service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    with pytest.raises(AmbiguousId) as exc:
+        service.get_note("jd3")
+    message = str(exc.value)
+    assert all(f"jd3aa{c}" in message for c in "01234")
+    assert "jd3aa5" not in message and "and more" in message
+
+
+def test_purge_expired_retries_the_checkpoint_with_nothing_to_purge(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, "_checkpoint", lambda: calls.append(True))
+    assert service.purge_expired() == 0
+    assert calls == [True]

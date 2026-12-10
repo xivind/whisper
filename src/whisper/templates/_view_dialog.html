@@ -1,0 +1,27 @@
+{% from "_icons.html" import icon %}
+<div class="dlg-head">
+  <h2 class="dlg-title" id="dialogTitle">{{ note|card_title }}</h2>
+  <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
+</div>
+<div class="dlg-body">
+  <p class="view-body">{{ note.body|urlize }}</p>
+  <div class="note-meta">
+    <span class="badge-author">
+      {{ icon("bot" if note.author_type.value == "agent" else "user", 14) }}
+      {{ "Agent" if note.author_type.value == "agent" else "Human" }}{% if note.author_name %} · {{ note.author_name }}{% endif %}
+    </span>
+    <time class="note-time" datetime="{{ note.updated_at.isoformat() }}"
+          title="{{ note.updated_at|utc(tz) }}">{{ note.updated_at|ago(now, tz) }}</time>
+  </div>
+  {% if note.deleted_at %}<p class="trash-meta">In the trash · purges in {{ note.purge_at|purges_in(now) }}</p>{% endif %}
+  <button class="note-id" type="button" data-copy="{{ note.id }}" aria-label="Copy id {{ note.id }}">
+    {{ note.id }} {{ icon("copy", 15) }}
+  </button>
+</div>
+<div class="dlg-foot">
+  <button class="btn btn-quiet" type="button" data-close-dialog>Close</button>
+  {% if not note.deleted_at %}
+  <button class="btn btn-primary" type="button" hx-get="/notes/{{ note.id }}/edit"
+          hx-target="#dialogBody" hx-swap="innerHTML">{{ icon("pencil", 18) }} Edit</button>
+  {% endif %}
+</div>

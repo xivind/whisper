@@ -250,7 +250,14 @@ textarea.field { resize: vertical; min-height: 88px; }
 .note-orange { background: var(--note-orange); --note-muted: var(--ink); }
 .note-grey { background: var(--note-grey); --note-muted: var(--ink); }
 .note-head { display: flex; align-items: flex-start; gap: var(--space-2); }
-.note-title { font-size: 16px; line-height: 22px; font-weight: 600; }
+.note-title { font-size: 16px; line-height: 22px; font-weight: 600; flex: 1; min-width: 0; }
+/* The title opens the whole note; it reads as a heading, and stays 44 px tall to tap. */
+.note-open {
+  display: flex; align-items: center; width: 100%; min-height: 44px; margin: -11px 0;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.note-open:hover { text-decoration: underline; }
 .note-actions { display: flex; margin-left: auto; margin: -8px -8px 0 0; opacity: 0; transition: opacity 0.12s; }
 .note-card:hover .note-actions,
 .note-card:focus-within .note-actions,
@@ -356,6 +363,10 @@ dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); 
 }
 .latest-title { margin-bottom: 2px; font-size: 15px; line-height: 22px; font-weight: 600; }
 .latest-body { white-space: pre-wrap; font-size: 15px; line-height: 22px; }
+.view-body {
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 22px;
+  max-height: 60vh; overflow-y: auto;
+}
 
 /* Toast: a popover, so it sits in the top layer above an open dialog. */
 .toast {

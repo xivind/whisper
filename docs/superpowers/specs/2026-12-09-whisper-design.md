@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 Revised: 2026-12-10
-Status: draft, awaiting approval
+Status: approved; implementation review fixes folded in on 2026-12-10
 
 ## Intent
 
@@ -82,8 +82,12 @@ No authentication, no transport encryption. This is a decision, not an omission.
   `SameSite` questions do not arise.
 - `proxy_headers=False` and no forwarded-header trust, so a client cannot spoof its
   address in the logs.
-- MCP DNS-rebinding protection is disabled so LAN and IP clients work. That is only
-  acceptable because of the LAN-only rule.
+- DNS rebinding is refused by a `Host` allowlist on every path, `/mcp` included: loopback
+  (`127.0.0.1`, `localhost`, `::1`), the bind address, and any names in
+  `WHISPER_ALLOWED_HOSTS`; anything else gets 400. Without it, a web page the owner visits
+  could point its own domain at the LAN address and, being "same-origin" to the browser,
+  read and write every note. The MCP SDK's own rebinding protection stays off, because the
+  allowlist already covers `/mcp`.
 - No session means no CSRF token: a page open on the LAN could POST to Whisper. Accepted.
   A cheap mitigation is included: on the web routes, a state-changing request whose
   `Origin` header is present and whose host does not equal the request's `Host` is
@@ -128,8 +132,8 @@ Layers:
   MySQL. There is no separate repository abstraction because there is one data source.
   The service uses only portable Peewee constructs; engine-specific settings (pragmas,
   connection options) live in `db.py`.
-- **Shared** (`schemas.py`, `errors.py`, `ids.py`, `formatting.py`): Pydantic
-  request/response models, domain errors, short-id helpers, display formatting.
+- **Shared** (`schemas.py`, `errors.py`, `ids.py`): Pydantic request/response models,
+  domain errors, short-id helpers. Display formatting lives in `web/filters.py`.
 - **Process** (`settings.py`, `clock.py`, `logging_setup.py`): environment settings, the
   clock type, and one log format for the app and uvicorn.
 
@@ -149,29 +153,29 @@ uv.lock
 src/whisper/
   __init__.py
   __main__.py      python -m whisper: uvicorn with the app's log config
-  main.py          create_app(settings, clock), app_from_env(), lifespan, mounts, /health
-  settings.py      Settings.from_env; DB path, commit and display time zone
+  main.py          create_app(settings, clock), app_from_env(), lifespan, host and origin
+                   checks, mounts, /health
+  settings.py      Settings.from_env; DB path, commit, display time zone, allowed hosts
   clock.py         utcnow and the Clock type
   logging_setup.py one UTC format for the app and uvicorn
   db.py            DatabaseProxy, SQLite pragmas, UTCDateTime
-  migrations.py    schema_migrations, STEPS, playhouse.migrate
+  migrations.py    schema_migrations, frozen STEPS, playhouse.migrate
   models.py        Peewee Note model
   schemas.py       NoteCreate, NoteUpdate, NoteOut, enums
   errors.py        domain exceptions and shared messages
   ids.py           short id generation, prefix resolution helpers
-  formatting.py    display helpers: relative time, first line, id shortening
   service.py       Service class; the only DB reader/writer; board/trash constants
+  templating.py    Jinja environment, render(), the page shell's values
   web/
-    pages.py       full pages and POST actions
-    fragments.py   htmx fragments, dialogs, toasts
-    templating.py  Jinja environment, render(), the page shell's values
-    filters.py     ago, absolute time, body preview
+    routes.py      full pages, htmx fragments, dialogs and POST actions
+    filters.py     ago, absolute time, purge countdown, card title
   mcp_server.py    Tools class and build_mcp(service)
   healthcheck.py   Docker health check
   templates/
-    base.html, board.html, trash.html, dialogs/, partials/, _icons.html
+    base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
+    _composer.html, _edit_dialog.html, _view_dialog.html, _trash_*.html, _icons.html
   static/
-    css/tokens.css, css/app.css, js/app.js, vendor/
+    app.css, app.js, vendor/
 tests/
 ```
 
@@ -214,8 +218,9 @@ Ids:
   unique constraint.
 - Lookup accepts a case-insensitive prefix of at least 3 characters, with an optional
   leading `#`.
-- Zero matches → `NoteNotFound`; more than one → `AmbiguousId` listing `id (title)`
-  candidates and asking for more characters.
+- Zero matches → `NoteNotFound`; more than one → `AmbiguousId` listing up to five
+  `id (title)` candidates (", and more" when there are others) and asking for more
+  characters.
 - The full id always resolves.
 
 Timestamps:
@@ -250,7 +255,8 @@ Permanent deletion means erased from the live database:
 - After the delete commits, the service runs `PRAGMA wal_checkpoint(TRUNCATE)`, so the
   write-ahead log is emptied rather than keeping the frames that held the row. It is
   best-effort: if a concurrent reader blocks truncation, the checkpoint is logged and
-  retried at the next purge, and the frames are gone once it succeeds.
+  retried by the hourly purge (which checkpoints even when nothing expired), and the
+  frames are gone once it succeeds.
 - `empty_trash` additionally runs `VACUUM` after the transaction, because it is an
   explicit, bounded action; automatic purge does not, since `secure_delete` has already
   zeroed the content and `VACUUM` only shrinks the file.
@@ -269,8 +275,11 @@ Schema evolution:
   table (portable across engines), applies ordered `STEPS` functions inside one
   `database.atomic()` block, and updates the row. Column changes use
   `playhouse.migrate.SqliteMigrator`, as in the configurator. A failed migration rolls
-  back and the app refuses to start. An empty database gets every table and the current
-  version in one step.
+  back and the app refuses to start. An empty database runs every step in that one
+  transaction. Each step is frozen: it states its own SQL or migrator calls and never builds
+  a table from the live model, so a later model change cannot break a fresh database. A
+  database whose version is newer than the code refuses to start rather than being
+  rewritten to the older version.
 - Migration 1 creates the table and indexes on `deleted_at` and `updated_at`. `search_text`
   has no index: substring search cannot use one, and the board is small.
 - New fields get a migration. `extra` is for data that is genuinely optional or
@@ -306,9 +315,14 @@ Rules:
 
 - `create_note` requires `author_type`; the GUI supplies `human`, MCP callers supply
   `agent` or `human`.
-- `update_note` is partial. `None` means unchanged; an empty string clears `title` or
-  `author_name`; `body` cannot be empty. `extra={}` clears it. An update that changes
-  nothing returns the note unchanged and does not bump the version.
+- `update_note` is partial. `None` means unchanged; an empty string clears `title`;
+  `body` cannot be empty. `extra={}` clears it. `author_type` and `author_name` are set at
+  creation and not updatable. A value equal to the stored one is not a change, so an update
+  that changes nothing (including a GUI save of untouched fields) returns the note
+  unchanged and does not bump the version. The conditional `UPDATE` also requires the note
+  to be out of the trash, so a concurrent trash wins and the edit raises `NoteInTrash`.
+- `body` line endings are normalized to `\n` in the schema, so a browser's `\r\n` and an
+  agent's `\n` store the same text.
 - `NoteUpdate.expected_version` is required. A mismatch raises `VersionConflict` carrying
   the current note. The GUI sends the version it rendered; MCP callers call `get_note`
   first and send that version. There is no blind overwrite on either surface.
@@ -339,8 +353,8 @@ Domain errors (`errors.py`): `InvalidId`, `NoteNotFound`, `AmbiguousId`, `NoteIn
 ## MCP surface
 
 Server name `whisper`, reachable at `/mcp` as a stateless streamable HTTP server.
-DNS-rebinding protection is disabled because clients connect by LAN host or IP; this is
-acceptable only on the trusted LAN.
+The SDK's own DNS-rebinding protection is off; the app's `Host` allowlist (see
+Authentication and transport) covers `/mcp` instead.
 
 `mcp_server.py` defines a `Tools` class constructed with the service; each method is one
 tool. `build_mcp(service)` registers those methods on an `MCPServer` with their
@@ -375,8 +389,9 @@ Routes:
 | method and path | purpose |
 |---|---|
 | `GET /` | board: header, composer, search, grid, trash link |
-| `GET /notes` | board grid fragment for htmx polling and search |
+| `GET /notes` | board grid fragment for htmx polling and search; 204 when the poll's fingerprint still matches |
 | `POST /notes` | create; returns the refreshed board |
+| `GET /notes/{ref}` | read-only dialog with the whole note (cards clamp at 8 lines) |
 | `GET /notes/{ref}/edit` | edit dialog fragment |
 | `POST /notes/{ref}` | update; returns the refreshed board, or the conflict dialog |
 | `POST /notes/{ref}/delete` | move to trash; returns the board and an out-of-band trash count |
@@ -420,7 +435,17 @@ Interactions:
 - Search is an input with `hx-get="/notes"` and a 300 ms delay; it targets the grid.
 - The board polls `GET /notes` every 5 seconds while the tab is visible
   (`hx-trigger="every 5s [document.visibilityState === 'visible']"`); the search query is
-  included. This is how an agent's note appears without a manual refresh.
+  included. This is how an agent's note appears without a manual refresh. The poll carries
+  a fingerprint of what the grid shows (notes, versions, relative times, trash count); the
+  server answers 204 while it matches, so focus and text selection survive, and the
+  response also refreshes the header trash count.
+- Saves, deletes and new notes include the search input, so the refreshed grid keeps the
+  current filter.
+- Every response aimed at the dialog sends `HX-Retarget: #dialogBody` with
+  `HX-Reswap: innerHTML`, and every trigger inside the grid that targets the dialog sets
+  `hx-swap="innerHTML"`, because the grid's `hx-swap="outerHTML"` is inherited.
+- A card's title opens the whole note read-only, with an Edit button for live notes. The
+  title falls back to the first body line that has text.
 - Delete asks for confirmation, moves the note to the trash and shows a toast. Restore
   and permanent delete live on the trash page; "Empty trash" asks for confirmation.
 - The edit dialog carries the rendered version in a hidden field. If saving returns
@@ -429,7 +454,9 @@ Interactions:
   version is shown below."), the current note in a read-only block, and a hidden field
   holding the current version. Saving again overwrites deliberately; closing discards the
   draft, so the warning is the last chance to copy it. No draft is lost without the human
-  seeing the conflict first.
+  seeing the conflict first. The same holds for every other failed save: a note trashed
+  meanwhile re-renders the dialog with the draft and the trash message, and a note purged
+  meanwhile shows the draft with Save disabled so the text can be copied.
 - Toasts use the mechanics above, placed bottom right on desktop and bottom on phones.
 - Cards show title (or first body line), an 8-line body preview, author badge (`user` +
   "Human" or `bot` + "Agent", plus `author_name` when present), relative time with an
@@ -470,7 +497,8 @@ A "Whisper" profile is created before UI code, following `route-tools` for the l
 
 - `DOCKERFILE`: `python:3.12-slim`, with the pinned uv binary copied from
   `ghcr.io/astral-sh/uv:<version>` (the route-tools pattern); no pip, no
-  `requirements.txt`. Set `UV_COMPILE_BYTECODE=1`, `UV_LINK_MODE=copy`,
+  `requirements.txt`. The process runs as an unprivileged `whisper` user (uid 10001) that
+  owns `/data`, so a new named volume inherits that ownership. Set `UV_COMPILE_BYTECODE=1`, `UV_LINK_MODE=copy`,
   `UV_PYTHON_DOWNLOADS=never` and `PYTHONUNBUFFERED=1`; `WORKDIR /app`. Copy
   `pyproject.toml` and `uv.lock`, run `uv sync --locked --no-dev --no-install-project`
   with a BuildKit cache mount on `/root/.cache/uv`, then copy `src` and run
@@ -484,14 +512,17 @@ A "Whisper" profile is created before UI code, following `route-tools` for the l
 - `.dockerignore`: `.venv/`, `tests/`, `data/`, `.env`, `docs/`, `design/`, `.git/`; the
   image needs only `pyproject.toml`, `uv.lock` and `src/`.
 - `create-container-whisper.sh`: reads `.env`, requires `WHISPER_BIND` (the LAN address),
+  refuses wildcard binds (`0.0.0.0`, `0`, `::`, `[::]`, `*`) before any docker call,
   builds with `--build-arg WHISPER_COMMIT=$(git rev-parse --short HEAD)` and publishes
   `$WHISPER_BIND:$HOST_PORT:8000` (default 8007); mounts the named volume `whisper-data`
-  at `/data`; sets `WHISPER_DB_PATH=/data/whisper.db`; restart `unless-stopped`; stops and
-  removes the old container and image first.
+  at `/data`; sets `WHISPER_DB_PATH=/data/whisper.db` and `WHISPER_ALLOWED_HOSTS` (the bind
+  address plus any names in `.env`); restart `unless-stopped`. It builds first, then
+  replaces the container and removes the previous image, so a failed build leaves the
+  running container alone.
 - `run-whisper.sh`: local development on `127.0.0.1:8000` with
   `uv run uvicorn whisper.main:app_from_env --factory --reload`, DB at
   `./data/whisper.db`, no Docker.
-- `.env.example`: `WHISPER_BIND=`, `HOST_PORT=8007`,
+- `.env.example`: `WHISPER_BIND=`, `HOST_PORT=8007`, `WHISPER_ALLOWED_HOSTS=`,
   `WHISPER_DB_PATH=./data/whisper.db`, `TZ=Europe/Oslo`.
 - Logging: one UTC format (`YYYY-MM-DD HH:MM:SS LEVEL message`) for app and uvicorn,
   from `logging_setup.py`, to stdout; read with `docker logs whisper`. No file handler,
@@ -567,6 +598,11 @@ Test files:
   back.
 - `test_db.py`: pragmas (including `secure_delete`), the checkpoint after a purge, and
   the health check.
+- `test_scripts.py`: the container script with fake `docker` and `git`: wildcard binds
+  refused, build before replace, allowed hosts passed.
+- `test_browser.py`: Chromium against a live server (edit, conflict, view, poll, search,
+  trash). `TestClient` cannot see htmx's swaps, which is where the first implementation's
+  dialog bugs hid. Optional `browser` dependency group; skipped without Chromium.
 
 Commands:
 
@@ -589,8 +625,9 @@ handling:
 - `extra` and `search_text` are stored but not rendered, so they cannot inject markup.
 - Size limits: title 200, body 100,000, author name 80, serialized `extra` 10,000
   characters.
-- The `Origin`/`Host` check on state-changing web requests is the only browser-side
-  guard; it is not authentication and does not pretend to be.
+- The `Host` allowlist (all paths) and the `Origin`/`Host` check (state-changing web
+  requests) are the only browser-side guards; they are not authentication and do not
+  pretend to be.
 - Permanently deleted notes are erased from the database and its WAL (see Trash). The
   guarantee stops at copies the owner makes and at the storage hardware; README states
   this.
