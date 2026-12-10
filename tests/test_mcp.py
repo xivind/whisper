@@ -108,4 +108,24 @@ def test_an_ambiguous_prefix_lists_the_candidates(service, monkeypatch):
 
 def test_the_mcp_endpoint_is_mounted(client):
     response = client.get("/mcp")
-    assert response.status_code != 404
+    assert response.status_code == 405
+    assert response.headers["allow"] == "POST"
+
+    initialize = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        },
+    }
+    response = client.post(
+        "/mcp",
+        json=initialize,
+        headers={"accept": "application/json, text/event-stream"},
+    )
+    assert response.status_code == 200
+    assert "serverInfo" in response.text
+    assert "whisper" in response.text
