@@ -24,7 +24,10 @@ stays quiet.
   on `success-tint` for saved, restored or copied; `warning-text` on `warning-tint` for a
   warning that does not block (a version conflict); `error-text` on `error-tint` for errors.
   They are used for nothing else.
-- Every text pair is at least 4.5:1.
+- Every text pair used is at least 4.5:1: `ink` on `surface`, `surface-raised` and every
+  note tint; `ink-muted` text only on `surface` and `surface-raised` (4.83:1 and 4.63:1).
+  Card meta, ids and trash meta switch to `ink` on a tinted note, because `ink-muted` on the
+  tints measures 3.96–4.47:1, below AA. The white default note counts as `surface`.
 
 ## Type
 
