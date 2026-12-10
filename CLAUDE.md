@@ -71,6 +71,7 @@ src/whisper/
   templating.py    Jinja environment, render(), the page shell's values
   mcp_server.py    Tools class and build_mcp(service)
   healthcheck.py   Docker health check: python -m whisper.healthcheck
+  backup.py        online SQLite backup to stdout: python -m whisper.backup
   web/
     routes.py      full pages, htmx fragments and POST actions
     filters.py     ago, absolute time, purge countdown, card title
@@ -116,12 +117,14 @@ tests/
 - A `<textarea>` needs a newline right after its opening tag, or a leading newline in the
   body is lost.
 
-## Before production: backup
+## Backup
 
-Backup is deliberately out of scope for v1: no script, no schedule and no restore test.
-Before the board holds anything worth keeping, the owner sets up and tests a backup of the
-`whisper-data` volume (or `/data/whisper.db`). Read the backup policy together with the
-48-hour trash and permanent deletion: a purge does not reach backups that already exist.
+`python -m whisper.backup` writes an online SQLite backup of the database to stdout (see
+README, "Backup and restore"). The owner's backup system runs it in the container nightly over
+SSH; its job, schedule and alerts live in the owner's infrastructure repo, not here. Keep the
+command's contract: a consistent single-file copy on stdout, nothing written to the live
+database or WAL, exit 1 with nothing on stdout on any error. A purge does not reach backups
+that already exist.
 
 ## Design profile
 
@@ -179,6 +182,8 @@ Test files:
 - `test_parity.py`: the same scenario through both adapters, matching results and error text,
   the shared service object, and the same operation set.
 - `test_healthcheck.py`: `check()` accepts an ok response and rejects a bad body or an error.
+- `test_backup.py`: the copy includes the WAL, leaves the database and WAL untouched, is not
+  blocked by an open write and leaves its changes out, and fails cleanly without a database.
 - `test_scripts.py`: `create-container-whisper.sh` refuses wildcard binds before any docker
   call, builds before replacing, and passes the allowed hosts (fake `docker` and `git`).
 - `test_browser.py`: Chromium against a live server; skipped without Playwright and Chromium.

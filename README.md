@@ -34,7 +34,8 @@ image before it replaces the running container, so a failed build leaves the old
 
 The container runs as an unprivileged user (uid 10001). A new `whisper-data` volume takes its
 ownership from the image. A volume created by an earlier root-run container needs
-`docker run --rm -v whisper-data:/data alpine chown -R 10001:10001 /data` once.
+`docker run --rm --user 0 --entrypoint chown -v whisper-data:/data whisper:latest -R whisper:whisper /data`
+once.
 
 ```bash
 docker logs whisper
@@ -139,13 +140,35 @@ not as orders, especially agents that can run commands or change files.
 If the trust assumption changes (guest Wi-Fi, a port forward, a cloud VM), authentication and
 TLS are a design change, not a settings toggle.
 
-## Before production: backup
+## Backup and restore
 
-> **Backup is deliberately out of scope for v1.** No backup script, schedule or restore test
-> is included. Set up and test a backup of the `whisper-data` volume (or of
-> `/data/whisper.db`) before the board holds anything worth keeping. Read the backup policy
-> together with the 48-hour trash and permanent deletion: a purge does not reach backups
-> that already exist.
+`python -m whisper.backup` writes a consistent copy of the database to stdout, made with
+SQLite's online backup API: Whisper keeps running, the copy includes what is still in the
+write-ahead log, and nothing is written to the live database or its WAL. A missing database
+is an error, never an empty copy. Schedule it from the host, for example nightly:
+
+```bash
+docker exec whisper python -m whisper.backup > whisper-$(date +%F).db
+```
+
+Never back up by copying `whisper.db` and its `-wal` file while Whisper runs: that can give a
+broken copy. Check a copy with `sqlite3 <file> "PRAGMA integrity_check"` (prints `ok`).
+
+A purge does not reach backups that already exist: a permanently deleted note stays in every
+backup taken before the purge until your backup rotation drops it.
+
+**Restore** a copy into the `whisper-data` volume. Stop Whisper first, and remove the old
+`-wal` and `-shm` files with it: SQLite would otherwise apply the old log to the restored
+file. Run this in the folder that holds the copy, named `whisper-backup.db` here:
+
+```bash
+docker stop whisper
+docker run --rm --user 0 --entrypoint sh -v whisper-data:/data \
+  -v "$PWD/whisper-backup.db:/restore.db:ro" whisper:latest -c \
+  'rm -f /data/whisper.db-wal /data/whisper.db-shm && cp /restore.db /data/whisper.db && chown whisper:whisper /data/whisper.db'
+docker start whisper
+curl http://<LAN-IP>:8007/health
+```
 
 ## Development
 

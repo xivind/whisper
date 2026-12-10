@@ -171,6 +171,7 @@ src/whisper/
     filters.py     ago, absolute time, purge countdown, card title
   mcp_server.py    Tools class and build_mcp(service)
   healthcheck.py   Docker health check
+  backup.py        online backup to stdout (added 2026-12-10)
   templates/
     base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
     _composer.html, _edit_dialog.html, _view_dialog.html, _trash_*.html, _icons.html
@@ -529,8 +530,9 @@ A "Whisper" profile is created before UI code, following `route-tools` for the l
   no log volume.
 - Health: `GET /health` runs `SELECT 1`; 200 `{"status":"ok"}` or 503. Docker health check
   every 60 s via `python -m whisper.healthcheck` (urllib, 4 s timeout).
-- Backup: **not covered by this design.** The owner knows the procedure and will set it
-  up before production; see Before production. Nothing is implemented in v1.
+- Backup: `python -m whisper.backup` writes an online SQLite backup to stdout; the owner's
+  backup system schedules it (added 2026-12-10, see Open items). The README has the restore
+  steps.
 - SQLite: WAL journal, `busy_timeout=5000`, foreign keys on, `secure_delete=ON`,
   thread-safe Peewee connection. One worker only. A `wal_checkpoint(TRUNCATE)` follows
   every permanent delete; `VACUUM` follows `empty_trash`.
@@ -698,9 +700,8 @@ handling:
 Open items that are deliberately outside this design. The implementation plan carries this
 list as a final checklist so it cannot be forgotten:
 
-- **Backup.** The owner knows how and will set it up before the board holds anything worth
-  keeping. The design does not cover it: no backup script, no schedule, no restore test,
-  no second volume. The only constraint it places: permanent deletion does not reach
-  backups (see Trash), so the backup policy and the 48-hour trash have to be read
-  together.
+- **Backup. Closed 2026-12-10.** Whisper provides `python -m whisper.backup` (an online
+  SQLite backup to stdout); the owner's backup system runs it nightly, checks, rotates and
+  stores the copies, and a restore was rehearsed. Permanent deletion still does not reach
+  backups (see Trash), so the backup policy and the 48-hour trash have to be read together.
 - Nothing else is open. Authentication and TLS are a decision, not a deferred item.
