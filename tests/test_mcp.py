@@ -1,0 +1,111 @@
+import asyncio
+import json
+from typing import Any
+
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from whisper.mcp_server import TOOL_NAMES, Tools, build_mcp
+from whisper.schemas import NoteCreate
+
+from .conftest import FIXED_NOW
+
+
+def tools(service):
+    return Tools(service)
+
+
+def make(service, **values: Any):
+    data: dict[str, Any] = {"body": "body", "author_type": "human", **values}
+    return service.create_note(NoteCreate(**data), actor="mcp:test")
+
+
+def test_every_tool_is_registered_with_a_description(service):
+    mcp = build_mcp(service)
+    registered = asyncio.run(mcp.list_tools())
+    assert {tool.name for tool in registered} == set(TOOL_NAMES)
+    assert all(tool.description and len(tool.description) > 20 for tool in registered)
+
+
+def test_author_type_is_required_and_enum_constrained(service):
+    mcp = build_mcp(service)
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    schema = tools["create_note"].input_schema
+    assert "author_type" in schema["required"]
+    text = json.dumps(schema)
+    assert '"human"' in text and '"agent"' in text
+
+
+def test_create_returns_a_note_out(service):
+    note = tools(service).create_note(body="hello", author_type="agent", author_name="claude-code",
+                                      title="T", color="yellow", extra={"k": 1})
+    assert note.id and note.version == 1
+    assert note.author_type.value == "agent" and note.color.value == "yellow"
+    assert note.extra == {"k": 1}
+    assert note.created_at == FIXED_NOW
+
+
+def test_get_accepts_a_prefix(service):
+    note = make(service, body="find me")
+    assert tools(service).get_note(note.id[:3]).body == "find me"
+
+
+def test_list_filters_and_search(service):
+    make(service, body="BLÅ", color="green")
+    make(service, body="other")
+    found = tools(service).list_notes(q="blå")
+    assert [n.body for n in found] == ["BLÅ"]
+    assert tools(service).list_notes(color="green")[0].body == "BLÅ"
+
+
+def test_update_requires_the_current_version(service):
+    note = make(service, body="old")
+    updated = tools(service).update_note(ref=note.id, expected_version=1, body="new")
+    assert updated.body == "new" and updated.version == 2
+    with pytest.raises(ToolError, match="changed since you read it"):
+        tools(service).update_note(ref=note.id, expected_version=1, body="blind")
+
+
+def test_delete_restore_and_purge(service):
+    note = make(service, body="temp")
+    trashed = tools(service).delete_note(ref=note.id)
+    assert trashed.deleted_at is not None
+    assert tools(service).restore_note(ref=note.id).deleted_at is None
+    tools(service).delete_note(ref=note.id)
+    message = tools(service).purge_note(ref=note.id)
+    assert "deleted forever" in message
+    with pytest.raises(ToolError, match="No note with that id."):
+        tools(service).get_note(note.id)
+
+
+def test_empty_trash_reports_the_count(service):
+    first = make(service, body="a")
+    second = make(service, body="b")
+    tools(service).delete_note(ref=first.id)
+    tools(service).delete_note(ref=second.id)
+    assert "2 notes" in tools(service).empty_trash()
+    assert "0 notes" in tools(service).empty_trash()
+
+
+def test_domain_errors_become_tool_errors(service):
+    with pytest.raises(ToolError, match="No note with that id."):
+        tools(service).get_note("999999")
+    with pytest.raises(ToolError, match="An id is 3 to 6 characters"):
+        tools(service).get_note("zz")
+    with pytest.raises(ToolError, match="A note needs some text"):
+        tools(service).create_note(body="   ", author_type="human")
+
+
+def test_an_ambiguous_prefix_lists_the_candidates(service, monkeypatch):
+    ids = iter(["jd3aaa", "jd3bbb"])
+    monkeypatch.setattr("whisper.service.new_id", lambda: next(ids))
+    make(service, body="one")
+    make(service, body="two", title="Plans")
+    with pytest.raises(ToolError) as exc:
+        tools(service).get_note("jd3")
+    assert "jd3aaa" in str(exc.value) and "jd3bbb (Plans)" in str(exc.value)
+
+
+def test_the_mcp_endpoint_is_mounted(client):
+    response = client.get("/mcp")
+    assert response.status_code != 404
