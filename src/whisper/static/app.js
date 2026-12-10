@@ -136,4 +136,6 @@ document.addEventListener("click", (event) => {
   const close = event.target.closest("[data-close-dialog]");
   if (close) close.closest("dialog").close();
   if (event.target.closest("[data-close-toast]")) hideToast();
+  const dismiss = event.target.closest("[data-dismiss-alert]");
+  if (dismiss) dismiss.closest('[role="alert"]').remove();
 });

@@ -127,6 +127,7 @@ main { padding-block: var(--space-6) 48px; }
 .footer { padding-block: var(--space-4); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .page-title { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; }
 .page-sub { color: var(--ink-muted); margin-top: var(--space-1); }
+.card-title { font-size: 16px; line-height: 22px; font-weight: 600; }
 .section { margin-top: var(--space-6); }
 
 /* Buttons */
@@ -210,6 +211,11 @@ textarea.field { resize: vertical; min-height: 88px; }
 .dot-purple { background: var(--note-purple); }
 .dot-orange { background: var(--note-orange); }
 .dot-grey { background: var(--note-grey); }
+.swatch-check {
+  position: absolute; display: grid; place-items: center;
+  color: var(--ink); opacity: 0; pointer-events: none;
+}
+.swatch input:checked ~ .swatch-check { opacity: 1; }
 
 /* Search */
 .search { position: relative; }
@@ -280,6 +286,16 @@ textarea.field { resize: vertical; min-height: 88px; }
 .note-id svg { width: 15px; height: 15px; }
 .note-time { white-space: nowrap; }
 .note-meta--id { margin-top: calc(var(--space-2) * -1); padding-top: 0; border-top: 0; }
+
+/* Inline errors: error-text on error-tint, with a dismiss button. */
+.alert-error {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-4); padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--error-tint); color: var(--error-text);
+  font-size: 13px; line-height: 18px; font-weight: 600;
+}
+.alert-error .icon-btn { margin-left: auto; color: inherit; }
 
 /* Empty state */
 .empty-state {

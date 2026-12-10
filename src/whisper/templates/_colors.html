@@ -1,0 +1,13 @@
+{% from "_icons.html" import icon %}
+{% macro swatches(selected) -%}
+{% set current = selected.value if selected.value is defined else selected %}
+<div class="swatch-row" role="radiogroup" aria-labelledby="composer-colour">
+  {% for name in ["default", "yellow", "green", "blue", "pink", "purple", "orange", "grey"] %}
+  <label class="swatch">
+    <input type="radio" name="color" value="{{ name }}" aria-label="{{ name|capitalize }}"{% if name == current %} checked{% endif %}>
+    <span class="dot dot-{{ name }}"></span>
+    <span class="swatch-check">{{ icon("check", 14) }}</span>
+  </label>
+  {% endfor %}
+</div>
+{%- endmacro %}

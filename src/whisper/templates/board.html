@@ -1,9 +1,21 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 
+{% block search %}
+<form class="search" role="search" hx-get="/notes" hx-trigger="input changed delay:300ms"
+      hx-target="#boardRegion" hx-swap="outerHTML" hx-include="this">
+  {{ icon("search", 18) }}
+  <input class="field" id="search" name="q" type="search" value="{{ q }}"
+         aria-label="Search notes" placeholder="Search notes">
+</form>
+{% endblock %}
+
 {% block content %}
-<div class="empty-state">
-  {{ icon("inbox", 32) }}
-  <p>No notes yet. Write one above, or connect an agent to <code>/mcp</code>.</p>
+<div class="row">
+  <div class="col-12">
+    <h1 class="page-title">Notes</h1>
+    <p class="page-sub">One shared board for you and your agents.</p>
+  </div>
 </div>
+{% include "_board.html" %}
 {% endblock %}

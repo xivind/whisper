@@ -1,0 +1,27 @@
+{% from "_colors.html" import swatches %}
+{% from "_icons.html" import icon %}
+<section class="composer" aria-labelledby="composer-title">
+  <h2 class="card-title" id="composer-title">New note</h2>
+  <form hx-post="/notes" hx-target="#board" hx-swap="outerHTML">
+    <div class="row">
+      <div class="col-12">
+        <label class="label" for="note-title">Title</label>
+        <input class="field" id="note-title" name="title" type="text" placeholder="Optional title"
+               maxlength="200" value="{{ draft.title if draft else '' }}">
+      </div>
+      <div class="col-12">
+        <label class="label" for="note-body">Note</label>
+        <textarea class="field" id="note-body" name="body" rows="4" maxlength="100000"
+                  placeholder="Write a note for the board" required>{{ draft.body if draft else '' }}</textarea>
+      </div>
+    </div>
+    <div class="composer-foot">
+      <div class="swatch-group">
+        <span class="label" id="composer-colour">Colour</span>
+        {{ swatches(draft.color if draft else "default") }}
+      </div>
+      <input type="hidden" name="author_type" value="human">
+      <button class="btn btn-primary" type="submit">{{ icon("plus", 18) }} Add note</button>
+    </div>
+  </form>
+</section>

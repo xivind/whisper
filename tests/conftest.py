@@ -57,3 +57,8 @@ def client(app):
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def web_service(client, app):
+    return app.state.service
