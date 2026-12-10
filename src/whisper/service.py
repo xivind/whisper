@@ -7,10 +7,10 @@ from peewee import IntegrityError
 
 from whisper.clock import Clock, utcnow
 from whisper.db import database
-from whisper.errors import AmbiguousId, NoteNotFound
+from whisper.errors import AmbiguousId, NoteInTrash, NoteNotFound, VersionConflict
 from whisper.ids import check_ref, new_id
 from whisper.models import Note
-from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut
+from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
 
 BOARD_LIMIT = 500
 TRASH_HOURS = 48
@@ -70,6 +70,45 @@ class Service:
 
     def get_note(self, ref: str) -> NoteOut:
         return NoteOut.from_model(self._resolve(ref), trash_hours=TRASH_HOURS)
+
+    def update_note(self, ref: str, data: NoteUpdate, *, actor: str) -> NoteOut:
+        note = self._resolve(ref)
+        if note.deleted_at is not None:
+            raise NoteInTrash()
+        if data.expected_version != note.version:
+            raise VersionConflict(NoteOut.from_model(note, trash_hours=TRASH_HOURS))
+        title = note.title
+        body = note.body
+        changes: dict[str, object] = {}
+        if data.title is not None:
+            title = data.title.strip() or None
+            changes["title"] = title
+        if data.body is not None:
+            body = data.body
+            changes["body"] = body
+        if data.color is not None:
+            changes["color"] = data.color.value
+        if data.extra is not None:
+            changes["extra"] = data.extra or None
+        if not changes:
+            return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+        changes["updated_at"] = self._now()
+        changes["version"] = note.version + 1
+        changes["search_text"] = search_text(title, body)
+        updated = (
+            Note.update(**changes)
+            .where(Note.id == note.id, Note.version == data.expected_version)
+            .execute()
+        )
+        if updated == 0:
+            current = self._resolve(note.id)
+            raise VersionConflict(NoteOut.from_model(current, trash_hours=TRASH_HOURS))
+        note = self._resolve(note.id)
+        author = note.author_type
+        if note.author_name:
+            author += f":{note.author_name}"
+        self.log.info("update_note id=%s actor=%s author=%s", note.id, actor, author)
+        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
 
     def list_notes(
         self,

@@ -2,9 +2,9 @@ import logging
 
 import pytest
 
-from whisper.errors import AmbiguousId, InvalidId, NoteNotFound
+from whisper.errors import AmbiguousId, InvalidId, NoteNotFound, VersionConflict
 from whisper.models import Note
-from whisper.schemas import AuthorType, Color, NoteCreate
+from whisper.schemas import AuthorType, Color, NoteCreate, NoteUpdate
 from whisper.service import Service
 
 from .conftest import FIXED_NOW
@@ -111,3 +111,51 @@ def test_search_treats_percent_underscore_and_backslash_as_literals(service):
     assert [n.id for n in service.list_notes(q="100%")] == [percent.id]
     assert [n.id for n in service.list_notes(q="a_b")] == [underscore.id]
     assert [n.id for n in service.list_notes(q="a\\b")] == [backslash.id]
+
+
+def test_update_is_partial_and_bumps_the_version(service, clock):
+    note = service.create_note(NoteCreate(body="body", author_type="human", title="old"), actor="web")
+    clock.advance(minutes=1)
+    updated = service.update_note(note.id, NoteUpdate(expected_version=1, title="new"), actor="web")
+    assert (updated.title, updated.body, updated.version) == ("new", "body", 2)
+    assert updated.updated_at == clock.now
+    assert service.list_notes(q="new") and not service.list_notes(q="old")
+
+
+def test_an_empty_title_clears_it_and_an_empty_extra_clears_that(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human", title="t", extra={"a": 1}),
+                               actor="web")
+    updated = service.update_note(note.id, NoteUpdate(expected_version=1, title="", extra={}),
+                                  actor="web")
+    assert updated.title is None and updated.extra is None
+
+
+def test_an_update_that_changes_nothing_keeps_the_version(service, clock):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    clock.advance(minutes=1)
+    same = service.update_note(note.id, NoteUpdate(expected_version=1), actor="web")
+    assert same.version == 1 and same.updated_at == note.updated_at
+
+
+def test_a_stale_version_is_rejected_and_leaves_the_note_alone(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.update_note(note.id, NoteUpdate(expected_version=1, body="first"), actor="web")
+    with pytest.raises(VersionConflict) as exc:
+        service.update_note(note.id, NoteUpdate(expected_version=1, body="second"), actor="web")
+    assert exc.value.current.body == "first"
+    assert service.get_note(note.id).body == "first"
+
+
+def test_two_writers_cannot_both_win(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.update_note(note.id, NoteUpdate(expected_version=1, body="web"), actor="web")
+    with pytest.raises(VersionConflict):
+        service.update_note(note.id, NoteUpdate(expected_version=1, body="mcp"), actor="mcp:agent")
+
+
+def test_update_logs_the_actor_but_not_the_body(service, caplog):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    with caplog.at_level(logging.INFO, logger="whisper.service"):
+        service.update_note(note.id, NoteUpdate(expected_version=1, body="NEW SECRET"), actor="web")
+    assert "update_note" in caplog.text and note.id in caplog.text
+    assert "NEW SECRET" not in caplog.text
