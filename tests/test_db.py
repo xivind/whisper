@@ -27,3 +27,17 @@ def test_a_note_keeps_aware_timestamps(db):
     assert note.created_at.tzinfo is not None
     assert note.deleted_at is None
     assert note.extra is None
+
+
+def test_health_answers_ok(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_health_is_503_when_the_database_is_closed(client):
+    from whisper.db import database
+
+    database.obj.autoconnect = False
+    database.close()
+    assert client.get("/health").status_code == 503

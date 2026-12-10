@@ -1,0 +1,66 @@
+import re
+
+import pytest
+
+from whisper.web.filters import ago, purges_in, utc
+
+from .conftest import FIXED_NOW
+
+
+def test_the_page_loads_nothing_from_the_internet(client):
+    html = client.get("/").text
+    urls = re.findall(r'(?:src|href)="([^"]+)"', html)
+    assert urls
+    assert not [u for u in urls if u.startswith(("http://", "https://", "//"))]
+    assert not re.search(r"@import\s+url\(", html)
+
+
+def test_our_assets_carry_the_commit(client):
+    html = client.get("/").text
+    assert "/static/app.css?v=test-commit" in html
+    assert "/static/app.js?v=test-commit" in html
+    assert "htmx-2.0.11.min.js" in html
+    assert "bootstrap.min.css" in html
+
+
+def test_the_shell_has_one_dialog_and_one_popover_toast(client):
+    html = client.get("/").text
+    assert html.count('<dialog id="dialog"') == 1
+    assert 'popover="manual"' in html
+    assert 'id="messageToast"' in html
+    assert 'id="toastMessage"' in html
+
+
+def test_the_scripts_implement_the_mechanics(client):
+    js = client.get("/static/app.js").text
+    assert "showModal()" in js and "dialog.focus()" in js
+    assert "showPopover()" in js
+    assert "navigator.clipboard" in js and "execCommand" in js
+    assert "responseHandling" in js
+    css = client.get("/static/app.css").text
+    assert ".htmx-request" in css and "@keyframes spin" in css
+    assert "prefers-reduced-motion" in css
+
+
+@pytest.mark.parametrize("then, text", [
+    (FIXED_NOW, "just now"),
+    (FIXED_NOW.replace(hour=11, minute=56), "4 minutes ago"),
+    (FIXED_NOW.replace(hour=10), "2 hours ago"),
+    (FIXED_NOW.replace(day=9), "yesterday"),
+    (FIXED_NOW.replace(day=7), "3 days ago"),
+])
+def test_ago(then, text):
+    assert ago(then, FIXED_NOW) == text
+
+
+def test_purges_in():
+    from datetime import timedelta
+
+    assert purges_in(FIXED_NOW + timedelta(hours=46), FIXED_NOW) == "46 hours"
+    assert purges_in(FIXED_NOW + timedelta(minutes=30), FIXED_NOW) == "less than an hour"
+    assert purges_in(None, FIXED_NOW) == "never"
+
+
+def test_utc():
+    assert utc(FIXED_NOW) == "2026-12-10 12:00 UTC"
+    assert utc(FIXED_NOW, "Europe/Oslo") == "2026-12-10 13:00 CET"

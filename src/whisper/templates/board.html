@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="empty-state">
+  {{ icon("inbox", 32) }}
+  <p>No notes yet. Write one above, or connect an agent to <code>/mcp</code>.</p>
+</div>
+{% endblock %}

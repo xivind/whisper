@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Whisper{% endblock %}</title>
+<link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+<link rel="stylesheet" href="/static/app.css?v={{ request.app.state.settings.commit }}">
+<script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+<script src="/static/app.js?v={{ request.app.state.settings.commit }}" defer></script>
+</head>
+<body>
+{% from "_icons.html" import icon %}
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="wordmark" href="/">Whisper</a>
+    {% block search %}{% endblock %}
+    <a class="trash-link" href="/trash">{{ icon("trash-2", 18) }} Trash <span id="trashCount">{{ trash_count }}</span></a>
+  </div>
+</header>
+
+<main class="container">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="container footer">Whisper · shared notes for humans and agents</footer>
+
+<dialog id="dialog" tabindex="-1" aria-labelledby="dialogTitle"><div id="dialogBody"></div></dialog>
+
+<div id="messageToast" class="toast" popover="manual" role="status" aria-live="polite">
+  <div class="toast-head">
+    <strong id="toastTitle"></strong>
+    <button class="icon-btn" type="button" data-close-toast aria-label="Close">{{ icon("x", 18) }}</button>
+  </div>
+  <p id="toastMessage"></p>
+  <div class="toast-progress"><span id="toastProgressBar"></span></div>
+</div>
+</body>
+</html>

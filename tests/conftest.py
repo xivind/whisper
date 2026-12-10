@@ -42,3 +42,18 @@ def service(db, clock):
     from whisper.service import Service
 
     return Service(clock=clock)
+
+
+@pytest.fixture
+def app(settings, clock):
+    from whisper.main import create_app
+
+    return create_app(settings, clock=clock, start_purge=False)
+
+
+@pytest.fixture
+def client(app):
+    from fastapi.testclient import TestClient
+
+    with TestClient(app) as test_client:
+        yield test_client
