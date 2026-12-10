@@ -7,7 +7,13 @@ from peewee import IntegrityError
 
 from whisper.clock import Clock, utcnow
 from whisper.db import database
-from whisper.errors import AmbiguousId, NoteInTrash, NoteNotFound, VersionConflict
+from whisper.errors import (
+    AmbiguousId,
+    NoteInTrash,
+    NoteNotFound,
+    NoteNotInTrash,
+    VersionConflict,
+)
 from whisper.ids import check_ref, new_id
 from whisper.models import Note
 from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
@@ -142,3 +148,79 @@ class Service:
         return [
             NoteOut.from_model(note, trash_hours=TRASH_HOURS) for note in query
         ]
+
+    def delete_note(self, ref: str, *, actor: str) -> NoteOut:
+        note = self._resolve(ref)
+        if note.deleted_at is None:
+            Note.update(deleted_at=self._now()).where(Note.id == note.id).execute()
+            note = self._resolve(note.id)
+        author = note.author_type
+        if note.author_name:
+            author += f":{note.author_name}"
+        self.log.info("delete_note id=%s actor=%s author=%s", note.id, actor, author)
+        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+
+    def restore_note(self, ref: str, *, actor: str) -> NoteOut:
+        note = self._resolve(ref)
+        if note.deleted_at is not None:
+            Note.update(deleted_at=None).where(Note.id == note.id).execute()
+            note = self._resolve(note.id)
+        author = note.author_type
+        if note.author_name:
+            author += f":{note.author_name}"
+        self.log.info("restore_note id=%s actor=%s author=%s", note.id, actor, author)
+        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+
+    def purge_note(self, ref: str, *, actor: str) -> None:
+        note = self._resolve(ref)
+        if note.deleted_at is None:
+            raise NoteNotInTrash()
+        author = note.author_type
+        if note.author_name:
+            author += f":{note.author_name}"
+        self._erase([note.id])
+        self.log.info("purge_note id=%s actor=%s author=%s", note.id, actor, author)
+        return None
+
+    def empty_trash(self, *, actor: str) -> int:
+        ids = [
+            note.id
+            for note in Note.select(Note.id).where(Note.deleted_at.is_null(False))
+        ]
+        self._erase(ids)
+        if ids:
+            database.execute_sql("VACUUM")
+        self.log.info("empty_trash count=%d actor=%s", len(ids), actor)
+        return len(ids)
+
+    def purge_expired(self, now: datetime | None = None) -> int:
+        cutoff = (now or self._now()).astimezone(timezone.utc) - TRASH_AGE
+        ids = [
+            note.id
+            for note in Note.select(Note.id).where(
+                Note.deleted_at.is_null(False), Note.deleted_at <= cutoff
+            )
+        ]
+        self._erase(ids)
+        self.log.info("purge_expired count=%d actor=system", len(ids))
+        return len(ids)
+
+    def count_trash(self) -> int:
+        return (
+            Note.select()
+            .where(
+                Note.deleted_at.is_null(False),
+                Note.deleted_at > self._now() - TRASH_AGE,
+            )
+            .count()
+        )
+
+    def _erase(self, ids: list[str]) -> None:
+        if not ids:
+            return
+        with database.atomic():
+            Note.delete().where(Note.id.in_(ids)).execute()
+        cursor = database.execute_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+        row = cursor.fetchone()
+        if row and row[0]:
+            self.log.warning("wal_checkpoint busy after erase: %s", row)

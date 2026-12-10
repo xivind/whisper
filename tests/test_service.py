@@ -1,8 +1,17 @@
 import logging
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
-from whisper.errors import AmbiguousId, InvalidId, NoteNotFound, VersionConflict
+from whisper.errors import (
+    AmbiguousId,
+    InvalidId,
+    NoteInTrash,
+    NoteNotFound,
+    NoteNotInTrash,
+    VersionConflict,
+)
 from whisper.models import Note
 from whisper.schemas import AuthorType, Color, NoteCreate, NoteUpdate
 from whisper.service import Service
@@ -159,3 +168,89 @@ def test_update_logs_the_actor_but_not_the_body(service, caplog):
         service.update_note(note.id, NoteUpdate(expected_version=1, body="NEW SECRET"), actor="web")
     assert "update_note" in caplog.text and note.id in caplog.text
     assert "NEW SECRET" not in caplog.text
+
+
+def test_delete_moves_a_note_to_the_trash_without_touching_its_content(service, clock):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    clock.advance(hours=1)
+    trashed = service.delete_note(note.id, actor="web")
+    assert trashed.deleted_at == clock.now
+    assert trashed.updated_at == note.updated_at and trashed.version == 1
+    assert trashed.purge_at == clock.now + timedelta(hours=48)
+    assert service.list_notes() == []
+    assert [n.id for n in service.list_notes(trash=True)] == [note.id]
+    assert service.count_trash() == 1
+
+
+def test_delete_is_idempotent_and_keeps_the_first_deleted_at(service, clock):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    first = service.delete_note(note.id, actor="web")
+    clock.advance(hours=1)
+    second = service.delete_note(note.id, actor="web")
+    assert second.deleted_at == first.deleted_at
+
+
+def test_restore_is_idempotent(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web")
+    assert service.restore_note(note.id, actor="web").deleted_at is None
+    assert service.restore_note(note.id, actor="web").deleted_at is None
+    assert service.count_trash() == 0
+
+
+def test_editing_a_trashed_note_is_refused(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web")
+    with pytest.raises(NoteInTrash):
+        service.update_note(note.id, NoteUpdate(expected_version=1, body="x"), actor="web")
+
+
+def test_purge_requires_the_trash_and_then_removes_the_row(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    with pytest.raises(NoteNotInTrash):
+        service.purge_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web")
+    service.purge_note(note.id, actor="web")
+    with pytest.raises(NoteNotFound):
+        service.get_note(note.id)
+
+
+def test_purge_expired_uses_the_48_hour_boundary(service, clock):
+    old = service.create_note(NoteCreate(body="old", author_type="human"), actor="web")
+    service.delete_note(old.id, actor="web")
+    clock.advance(hours=47, minutes=59)
+    assert service.purge_expired() == 0
+    clock.advance(minutes=1)
+    assert service.purge_expired() == 1
+    with pytest.raises(NoteNotFound):
+        service.get_note(old.id)
+
+
+def test_the_trash_hides_expired_notes_between_purge_runs(service, clock):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web")
+    clock.advance(hours=49)
+    assert service.list_notes(trash=True) == []
+    assert service.count_trash() == 0
+
+
+def test_empty_trash_removes_everything_and_returns_the_count(service):
+    a = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
+    b = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.delete_note(a.id, actor="web")
+    service.delete_note(b.id, actor="web")
+    assert service.empty_trash(actor="web") == 2
+    assert service.count_trash() == 0
+    assert service.empty_trash(actor="web") == 0
+
+
+def test_a_purged_note_is_gone_from_the_database_and_its_wal(service, tmp_path):
+    marker = "MARKER-7f3c9a"
+    note = service.create_note(NoteCreate(body=f"secret {marker}", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web")
+    service.purge_note(note.id, actor="web")
+    assert Note.select().where(Note.id == note.id).count() == 0
+    db_path = tmp_path / "whisper.db"
+    for path in (db_path, Path(str(db_path) + "-wal")):
+        if path.exists():
+            assert marker.encode() not in path.read_bytes(), path
