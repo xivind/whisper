@@ -53,6 +53,13 @@ def test_ago(then, text):
     assert ago(then, FIXED_NOW) == text
 
 
+def test_ago_never_and_older_than_a_week():
+    from datetime import timedelta
+
+    assert ago(None, FIXED_NOW) == "never"
+    assert ago(FIXED_NOW - timedelta(days=10), FIXED_NOW) == "2026-11-30"
+
+
 def test_purges_in():
     from datetime import timedelta
 
@@ -64,3 +71,4 @@ def test_purges_in():
 def test_utc():
     assert utc(FIXED_NOW) == "2026-12-10 12:00 UTC"
     assert utc(FIXED_NOW, "Europe/Oslo") == "2026-12-10 13:00 CET"
+    assert utc(None) == "never"

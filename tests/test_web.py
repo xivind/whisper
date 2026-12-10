@@ -147,6 +147,22 @@ def test_a_missing_note_is_404(client):
     assert "No note with that id." in response.text
 
 
+def test_a_bad_ref_on_save_is_a_dialog_error(client):
+    response = client.post("/notes/zz", data={"expected_version": "1", "body": "x"})
+    assert response.status_code == 400
+    assert "An id is 3 to 6 characters" in response.text
+
+
+def test_a_missing_expected_version_reopens_the_dialog(client, web_service):
+    note = make(web_service, body="original")
+    response = client.post(f"/notes/{note.id}",
+                           data={"title": "", "body": "my draft", "color": "default"})
+    assert response.status_code == 422
+    assert response.headers["HX-Retarget"] == "#dialogBody"
+    assert 'id="dialogTitle"' in response.text and "my draft" in response.text
+    assert "valid integer" in response.text
+
+
 def test_urls_in_a_body_are_linkified(client, web_service):
     make(web_service, body="see https://example.com/x for details")
     html = client.get("/").text
@@ -189,6 +205,19 @@ def test_purge_deletes_forever(client, web_service):
     assert "The trash is empty." in response.text
     with pytest.raises(NoteNotFound):
         web_service.get_note(note.id)
+
+
+def test_restoring_an_unknown_note_reports_it_in_the_trash(client):
+    response = client.post("/trash/999999/restore")
+    assert response.status_code == 404
+    assert "No note with that id." in response.text
+
+
+def test_purging_a_live_note_reports_it_is_not_in_the_trash(client, web_service):
+    note = make(web_service, body="still here")
+    response = client.post(f"/trash/{note.id}/purge")
+    assert response.status_code == 400
+    assert "That note is not in the trash." in response.text
 
 
 def test_empty_trash_removes_everything(client, web_service):

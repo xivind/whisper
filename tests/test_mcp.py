@@ -94,6 +94,12 @@ def test_domain_errors_become_tool_errors(service):
         tools(service).get_note("zz")
     with pytest.raises(ToolError, match="A note needs some text"):
         tools(service).create_note(body="   ", author_type="human")
+    with pytest.raises(ToolError, match="No note with that id."):
+        tools(service).delete_note("999999")
+    with pytest.raises(ToolError, match="No note with that id."):
+        tools(service).restore_note("999999")
+    with pytest.raises(ToolError, match="No note with that id."):
+        tools(service).purge_note("999999")
 
 
 def test_an_ambiguous_prefix_lists_the_candidates(service, monkeypatch):
