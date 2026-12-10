@@ -17,6 +17,8 @@ Everything lives in one SQLite database in one container, reachable only on the 
 4. `design/whisper/README.md`, `tokens.json`, `tokens.css` and the sketches, before any UI
    work.
 
+The design and plan live in `docs/superpowers/`; read the spec before changing behavior.
+
 ## Commands
 
 - Install: `uv sync` (creates `.venv` from `uv.lock`). Add packages with `uv add`; never edit
@@ -28,6 +30,7 @@ Everything lives in one SQLite database in one container, reachable only on the 
   host).
 - Container logs: `docker logs whisper`
 - Health: `curl http://<host>:8007/health`
+- Container health check: `python -m whisper.healthcheck` (exits 0 when `/health` says ok)
 
 ## Architecture and the parity rule
 
@@ -56,22 +59,21 @@ src/whisper/
   clock.py         utcnow and the Clock type
   logging_setup.py one UTC format for the app and uvicorn
   db.py            DatabaseProxy, SQLite pragmas, UTCDateTime
-  migrations.py    schema_migrations, STEPS, playhouse.migrate
+  migrations.py    schema_migrations, SCHEMA_VERSION, STEPS, playhouse.migrate
   models.py        Peewee Note model
   schemas.py       NoteCreate, NoteUpdate, NoteOut, enums
   errors.py        domain exceptions and shared messages
   ids.py           short id generation, prefix resolution helpers
-  formatting.py    display helpers: relative time, first line, id shortening
   service.py       Service class; the only DB reader/writer; board/trash constants
-  web/
-    pages.py       full pages and POST actions
-    fragments.py   htmx fragments, dialogs, toasts
-    templating.py  Jinja environment, render(), the page shell's values
-    filters.py     ago, absolute time, body preview
+  templating.py    Jinja environment, render(), the page shell's values
   mcp_server.py    Tools class and build_mcp(service)
-  healthcheck.py   Docker health check
-  templates/       base.html, board.html, trash.html, dialogs/, partials/, _icons.html
-  static/          css/tokens.css, css/app.css, js/app.js, vendor/
+  healthcheck.py   Docker health check: python -m whisper.healthcheck
+  web/
+    routes.py      full pages, htmx fragments and POST actions
+    filters.py     ago, absolute time, body preview
+  templates/       base.html, board.html, trash.html, _board.html, _card.html,
+                   _composer.html, _edit_dialog.html, _trash_card.html, ...
+  static/          app.css, app.js, vendor/
 tests/
 ```
 
@@ -92,6 +94,13 @@ tests/
   `VACUUM`. The guarantee covers the live database file and its WAL only. It does not reach
   volume backups, filesystem or VM snapshots, or storage the hardware has not physically
   overwritten. A note that must never be recoverable at rest does not belong on this board.
+
+## Before production: backup
+
+Backup is deliberately out of scope for v1: no script, no schedule and no restore test.
+Before the board holds anything worth keeping, the owner sets up and tests a backup of the
+`whisper-data` volume (or `/data/whisper.db`). Read the backup policy together with the
+48-hour trash and permanent deletion: a purge does not reach backups that already exist.
 
 ## Design profile
 
@@ -119,6 +128,34 @@ Test-driven: write the failing test first, then the smallest implementation, the
 full suite. Tests run with `uv run pytest` without Docker, network access or a running
 server. The clock is injected and fixed in tests. Service tests call the service directly,
 web tests use FastAPI's `TestClient`, and MCP tests call the `Tools` methods directly.
+
+Test files:
+
+- `test_ids.py`: alphabet, length, reference normalization, prefix resolution, ambiguous and
+  invalid refs.
+- `test_schemas.py`: create/update defaults and validation, size limits, colour tokens,
+  `purge_at`, stable error messages.
+- `test_settings.py`: defaults, overrides, missing `WHISPER_DB_PATH`, unknown time zone.
+- `test_db.py`: pragmas including `secure_delete`, UTC datetime round-trip, health 200 and
+  503.
+- `test_migrations.py`: fresh database at version 1, idempotent re-run, a failing step rolls
+  back.
+- `test_service.py`: create, get, list filters/search/order, partial update, version
+  conflicts, delete/restore/purge, the 48-hour boundary, empty trash, logging without the
+  body, and erasure from the database file and WAL.
+- `test_web.py`: board, create, search, edit dialog, conflict with the draft kept, trash,
+  restore, purge, empty trash, HTML escaping, URL linkification and the `Origin` check.
+- `test_shell.py`: no internet assets, commit cache-busting, the dialog and toast shell, the
+  page scripts' mechanics, and the time filters.
+- `test_mcp.py`: tool registration and descriptions, every tool's happy path, `ToolError`
+  messages, required `author_type`, stale updates, ambiguous ids, and the mounted endpoint.
+- `test_parity.py`: the same scenario through both adapters, matching results and error text,
+  the shared service object, and the same operation set.
+- `test_healthcheck.py`: `check()` accepts an ok response and rejects a bad body or an error.
+
+Fixtures in `tests/conftest.py`: `settings` (temporary database path and commit), `clock`
+(fixed `FakeClock`), `db` (opened temporary database), `service`, `app` (built with
+`start_purge=False`), `client` (`TestClient`) and `web_service` (the app's service).
 
 ## Working rules
 
