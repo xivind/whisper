@@ -15,3 +15,12 @@ def settings(tmp_path):
 @pytest.fixture
 def clock():
     return lambda: FIXED_NOW
+
+
+@pytest.fixture
+def db(tmp_path):
+    from whisper.db import database, open_database
+
+    open_database(tmp_path / "whisper.db")
+    yield database
+    database.close()
