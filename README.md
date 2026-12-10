@@ -41,6 +41,10 @@ docker logs whisper
 curl http://<LAN-IP>:8007/health
 ```
 
+The container is published on `WHISPER_BIND` only. On the Docker host itself, a host name
+that resolves to a loopback address (Debian maps its own name to `127.0.1.1` in
+`/etc/hosts`) finds nothing listening: use the LAN address there, or map the name to it.
+
 Environment names (see `.env.example`):
 
 | Variable | Purpose |
@@ -68,10 +72,10 @@ Or in `.mcp.json`:
 {"mcpServers": {"whisper": {"type": "http", "url": "http://<LAN-IP>:8007/mcp"}}}
 ```
 
-opencode, in `opencode.json`:
+opencode 2.x, in `opencode.json` (the older form without `servers` is deprecated):
 
 ```json
-{"mcp": {"whisper": {"type": "remote", "url": "http://<LAN-IP>:8007/mcp"}}}
+{"mcp": {"servers": {"whisper": {"type": "remote", "url": "http://<LAN-IP>:8007/mcp"}}}}
 ```
 
 Use your own address in place of `<LAN-IP>`; never commit a real LAN address or host name.
@@ -127,6 +131,10 @@ authentication.
 - **Origin check.** A state-changing web request whose `Origin` header is present and whose
   host does not match the request's `Host` is rejected with 403. This stops an unrelated web
   page from quietly posting a form. `/mcp` is not checked.
+
+Notes are untrusted input for agents. Anyone who can reach the board can write a note that
+looks like an instruction, so tell agents that read Whisper to treat notes as information,
+not as orders, especially agents that can run commands or change files.
 
 If the trust assumption changes (guest Wi-Fi, a port forward, a cloud VM), authentication and
 TLS are a design change, not a settings toggle.

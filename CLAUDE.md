@@ -77,7 +77,8 @@ src/whisper/
   templates/       base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
                    _composer.html, _edit_dialog.html, _view_dialog.html, _trash_card.html,
                    _trash_list.html, _empty_button.html, ...
-  static/          app.css, app.js, vendor/
+  static/          app.css, app.js, favicon.svg (also the header logo),
+                   apple-touch-icon.png, vendor/
 tests/
 ```
 

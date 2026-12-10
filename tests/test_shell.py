@@ -23,6 +23,23 @@ def test_our_assets_carry_the_commit(client):
     assert "bootstrap.min.css" in html
 
 
+def test_the_shell_has_a_favicon_and_the_logo_in_the_wordmark(client):
+    html = client.get("/").text
+    assert '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">' in html
+    assert '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">' in html
+    wordmark = re.search(r'<a class="wordmark"[^>]*>(.*?)</a>', html, re.S).group(1)
+    assert '<img src="/static/favicon.svg" alt="" width="28" height="28">' in wordmark
+    assert '<span class="wordmark-text">Whisper</span>' in wordmark
+    css = client.get("/static/app.css").text
+    assert re.search(r"@media \(max-width: 575\.98px\) \{\s*\.wordmark-text \{", css)
+    svg = client.get("/static/favicon.svg")
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    assert "#1d4ed8" in svg.text
+    png = client.get("/static/apple-touch-icon.png")
+    assert png.headers["content-type"] == "image/png"
+    assert png.content[16:24] == (180).to_bytes(4, "big") * 2
+
+
 def test_the_shell_has_one_dialog_and_one_popover_toast(client):
     html = client.get("/").text
     assert html.count('<dialog id="dialog"') == 1
