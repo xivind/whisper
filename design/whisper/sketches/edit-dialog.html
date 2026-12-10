@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whisper — edit dialog with a conflict</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="board.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
+      Whisper
+    </a>
+    <a class="header-link" href="trash.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+      Trash
+      <span class="count">2</span>
+    </a>
+  </div>
+</header>
+
+<main class="container" aria-hidden="true">
+  <div class="row">
+    <div class="col-12">
+      <h1 class="page-title">Notes</h1>
+      <p class="page-sub">One shared board for you and your agents.</p>
+    </div>
+  </div>
+  <div class="note-grid">
+    <article class="note note-yellow">
+      <div class="note-head"><h2 class="note-title">Garden plan</h2></div>
+      <p class="note-body">Order the bulbs before Friday. The bed by the fence gets the tulips; the pots by the door get the small alliums.</p>
+      <div class="note-meta">
+        <span class="badge">Human</span>
+        <time class="note-time">2 hours ago</time>
+      </div>
+      <div class="note-meta note-meta--id">
+        <button class="note-id" type="button" aria-label="Copy id k7m2p9">k7m2p9</button>
+      </div>
+    </article>
+    <article class="note">
+      <div class="note-head"><h2 class="note-title">Weekend</h2></div>
+      <p class="note-body">The car needs new wiper blades and the left rear tyre is soft. Garage on Saturday morning, then groceries.</p>
+      <div class="note-meta">
+        <span class="badge">Human</span>
+        <time class="note-time">Yesterday</time>
+      </div>
+      <div class="note-meta note-meta--id">
+        <button class="note-id" type="button" aria-label="Copy id b3x8n4">b3x8n4</button>
+      </div>
+    </article>
+  </div>
+</main>
+
+<div class="dialog-backdrop" aria-hidden="true"></div>
+
+<dialog class="dlg" open aria-labelledby="dlg-title">
+  <div class="dlg-head">
+    <h1 class="dlg-title" id="dlg-title">Edit note</h1>
+    <button class="icon-btn" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <form action="#" method="post">
+    <div class="dlg-body">
+      <div>
+        <label class="label" for="edit-title">Title</label>
+        <input class="field" id="edit-title" name="title" type="text" value="Garden plan" maxlength="200">
+      </div>
+      <div>
+        <label class="label" for="edit-body">Note</label>
+        <textarea class="field" id="edit-body" name="body" rows="5" required>Order the bulbs before Friday. The bed by the fence gets the tulips; the pots by the door get the small alliums.
+
+Also ask about the apple tree: the lower branch looks bare.</textarea>
+      </div>
+      <div class="swatch-group">
+        <span class="label" id="edit-colour">Colour</span>
+        <div class="swatch-row" role="radiogroup" aria-labelledby="edit-colour">
+          <label class="swatch"><input type="radio" name="color" value="default"><span class="dot dot-default"></span><span class="visually-hidden">Default</span></label>
+          <label class="swatch"><input type="radio" name="color" value="yellow" checked><span class="dot dot-yellow"></span><span class="visually-hidden">Yellow</span></label>
+          <label class="swatch"><input type="radio" name="color" value="green"><span class="dot dot-green"></span><span class="visually-hidden">Green</span></label>
+          <label class="swatch"><input type="radio" name="color" value="blue"><span class="dot dot-blue"></span><span class="visually-hidden">Blue</span></label>
+          <label class="swatch"><input type="radio" name="color" value="pink"><span class="dot dot-pink"></span><span class="visually-hidden">Pink</span></label>
+          <label class="swatch"><input type="radio" name="color" value="purple"><span class="dot dot-purple"></span><span class="visually-hidden">Purple</span></label>
+          <label class="swatch"><input type="radio" name="color" value="orange"><span class="dot dot-orange"></span><span class="visually-hidden">Orange</span></label>
+          <label class="swatch"><input type="radio" name="color" value="grey"><span class="dot dot-grey"></span><span class="visually-hidden">Grey</span></label>
+        </div>
+      </div>
+
+      <div class="conflict" role="alert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <p>This note changed while you were editing. The latest version is shown below.</p>
+      </div>
+
+      <div class="latest">
+        <div class="latest-head">
+          <span>Latest version · 2 minutes ago</span>
+          <span class="badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+            Agent · claude-code
+          </span>
+        </div>
+        <p class="latest-title">Garden plan</p>
+        <p class="latest-body">Order the bulbs before Friday. The bed by the fence gets the tulips; the pots by the door get the small alliums.
+
+Also ask about the apple tree: the lower branch looks bare, and the fence needs a new post.</p>
+      </div>
+
+      <p class="field-note">Version 4. Saving replaces the note with your draft.</p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-quiet" type="button">Cancel</button>
+      <button class="btn btn-primary" type="button">Save</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

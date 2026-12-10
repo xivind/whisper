@@ -1,0 +1,72 @@
+# Whisper
+
+Whisper is a shared note board for one person and the agents they work with. Humans use a
+small, Keep-like web page; agents use an MCP server; both see and change the same notes.
+The look is calm and tool-like: one blue accent, Inter, a light theme only, English UI, no
+emoji. The notes' colours are the only colourful thing on the page; everything around them
+stays quiet.
+
+## Colour
+
+- `accent` is the only accent: the primary button ("Add note", "Save"), links, the focus
+  ring, the selected colour swatch and the progress fill. Text on it is `on-accent`.
+- The page is `surface-raised`; cards, the header and the dialog are `surface`. Text is
+  `ink`, secondary text `ink-muted`.
+- `line` is for dividers and card borders only. Control borders use `ink-muted`; focus
+  rings use `accent`.
+- The eight note colours are the only colourful thing: `note-default` (white), `note-yellow`,
+  `note-green`, `note-blue`, `note-pink`, `note-purple`, `note-orange` and `note-grey`, each
+  an accessible tint read with `ink` text. Notes store the token name, never the hex, so the
+  palette can change without touching data.
+- Author badges are neutral: `ink-muted` on `surface-raised`. They carry text ("Human",
+  "Agent", plus the agent's name), so colour is never the only signal.
+- Green, amber and red are one feedback scale and mean the same everywhere: `success-text`
+  on `success-tint` for saved, restored or copied; `warning-text` on `warning-tint` for a
+  warning that does not block (a version conflict); `error-text` on `error-tint` for errors.
+  They are used for nothing else.
+- Every text pair is at least 4.5:1.
+
+## Type
+
+Inter (SIL Open Font License), one family, vendored with the app. Headings are large and
+confident: the page title is 24 px/30 px at weight 700, a card's title 16 px/22 px at 600.
+Body text is 15 px/22 px; meta, badges and help are 13 px/18 px at 500. Note ids use `mono`.
+Numbers that line up (counts, times) use tabular figures.
+
+## Layout
+
+Bootstrap 5 provides the grid and base components; the tokens and a small `app.css` override
+its look. The page is a centred container (about 1120 px) with 16 px gutters. The header is
+one row: the wordmark on the left, the trash link on the right. The board's cards sit in CSS
+columns, 1/2/3/4 by width, with `break-inside: avoid` so a card is never split; cards have
+16 px padding, 12 px gaps and `radius-lg`. Sections are `space-6` apart. The composer sits
+above the grid and outside the polled region, so a refresh cannot wipe what the human is
+typing.
+
+## Focus and targets
+
+Focus is a 2 px `accent` ring with a 2 px offset, on every control, link and card action.
+Anything tappable is at least 44 px in both directions; text fields are 44 px tall.
+Icon-only buttons carry an accessible label. With a mouse, everything clickable shows the
+hand cursor and a hover state; touch screens get no hover state. Card actions (edit, delete)
+appear on hover and on keyboard focus, and are always visible on touch screens.
+
+## Copy
+
+Sentence case everywhere: "Add note", "Delete forever", "Empty trash". Buttons say what they
+do, with a verb and its object when it is not obvious. Dates are relative ("2 hours ago")
+with the absolute time in the `title`. Ids are shown in `mono` with a copy button. The empty
+states are fixed: "No notes yet. Write one above, or connect an agent to `/mcp`." and "The
+trash is empty." No emoji.
+
+## Deliberately absent
+
+No dark mode, no gradients, and no shadows beyond the dialog. No icons loaded from a
+network, no second accent, no colour that is not a token here.
+
+## Files
+
+- `tokens.json`: every token with its value.
+- `tokens.css`: the same tokens as CSS custom properties, for the app and the sketches.
+- `sketches/`: static mockups, one HTML file per screen, plus `app.css` with their styles.
+  Open any `.html` file in a browser; they need no server and no network.
