@@ -1,0 +1,113 @@
+import logging
+
+import pytest
+
+from whisper.errors import AmbiguousId, InvalidId, NoteNotFound
+from whisper.models import Note
+from whisper.schemas import AuthorType, Color, NoteCreate
+from whisper.service import Service
+
+from .conftest import FIXED_NOW
+
+
+def test_create_fills_the_defaults(service):
+    note = service.create_note(NoteCreate(body="hello", author_type="agent"), actor="web")
+    assert len(note.id) == 6
+    assert note.version == 1
+    assert note.created_at == FIXED_NOW and note.updated_at == FIXED_NOW
+    assert note.deleted_at is None and note.purge_at is None
+    assert note.color is Color.default
+    assert note.author_type is AuthorType.agent
+
+
+def test_create_round_trips_title_author_and_extra(service):
+    note = service.create_note(
+        NoteCreate(body="b", author_type="human", title="T", author_name="pi",
+                   color="yellow", extra={"k": [1, 2]}), actor="web")
+    assert (note.title, note.author_name, note.color.value) == ("T", "pi", "yellow")
+    assert note.extra == {"k": [1, 2]}
+    assert service.get_note(note.id).extra == {"k": [1, 2]}
+
+
+def test_an_empty_extra_is_stored_as_none(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human", extra={}), actor="web")
+    assert note.extra is None
+
+
+def test_create_logs_the_actor_and_author_but_never_the_body(service, caplog):
+    with caplog.at_level(logging.INFO, logger="whisper.service"):
+        note = service.create_note(
+            NoteCreate(body="SECRET BODY", author_type="agent", author_name="claude-code"),
+            actor="mcp:claude-code")
+    line = caplog.text
+    assert "create_note" in line and note.id in line
+    assert "mcp:claude-code" in line and "agent" in line
+    assert "SECRET BODY" not in line
+
+
+def test_create_retries_when_an_id_collides(service, monkeypatch):
+    Note.create(id="aaaaaa", body="taken", author_type="human", color="default",
+                created_at=FIXED_NOW, updated_at=FIXED_NOW, version=1, search_text="taken")
+    ids = iter(["aaaaaa", "bbbbbb"])
+    monkeypatch.setattr("whisper.service.new_id", lambda: next(ids))
+    note = service.create_note(NoteCreate(body="mine", author_type="human"), actor="web")
+    assert note.id == "bbbbbb"
+
+
+def test_get_accepts_a_full_id_a_prefix_and_a_hash(service):
+    note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    assert service.get_note(note.id).id == note.id
+    assert service.get_note(note.id[:3].upper()).id == note.id
+    assert service.get_note("#" + note.id[:4]).id == note.id
+
+
+def test_get_reports_missing_short_and_ambiguous_refs(service, monkeypatch):
+    with pytest.raises(NoteNotFound):
+        service.get_note("999999")
+    with pytest.raises(InvalidId):
+        service.get_note("zz")
+    ids = iter(["jd3aaa", "jd3bbb"])
+    monkeypatch.setattr("whisper.service.new_id", lambda: next(ids))
+    service.create_note(NoteCreate(body="one", author_type="human"), actor="web")
+    service.create_note(NoteCreate(body="two", author_type="human", title="Plans"), actor="web")
+    with pytest.raises(AmbiguousId) as exc:
+        service.get_note("jd3")
+    assert "jd3aaa" in str(exc.value) and "jd3bbb (Plans)" in str(exc.value)
+
+
+def test_list_sorts_newest_updated_first_with_id_as_the_tie_break(service, clock):
+    first = service.create_note(NoteCreate(body="one", author_type="human"), actor="web")
+    clock.advance(minutes=1)
+    second = service.create_note(NoteCreate(body="two", author_type="human"), actor="web")
+    assert [n.id for n in service.list_notes()] == [second.id, first.id]
+    clock.advance(minutes=1)
+    third = service.create_note(NoteCreate(body="three", author_type="human"), actor="web")
+    fourth = service.create_note(NoteCreate(body="four", author_type="human"), actor="web")
+    same_moment = sorted([third.id, fourth.id], reverse=True)
+    assert [n.id for n in service.list_notes()][:2] == same_moment
+
+
+def test_list_filters_by_colour_and_author_and_clamps_the_limit(service):
+    service.create_note(NoteCreate(body="a", author_type="human", color="yellow"), actor="web")
+    service.create_note(NoteCreate(body="b", author_type="agent", color="blue"), actor="web")
+    assert len(service.list_notes(color="yellow")) == 1
+    assert len(service.list_notes(author_type="agent")) == 1
+    assert len(service.list_notes(limit=0)) == 1
+    assert len(service.list_notes(limit=10_000)) == 2
+
+
+def test_search_folds_non_ascii_case(service):
+    note = service.create_note(NoteCreate(body="BLÅ", author_type="human"), actor="web")
+    assert [n.id for n in service.list_notes(q="blå")] == [note.id]
+    assert [n.id for n in service.list_notes(q="BLÅ")] == [note.id]
+
+
+def test_search_treats_percent_underscore_and_backslash_as_literals(service):
+    percent = service.create_note(NoteCreate(body="100% sure", author_type="human"), actor="web")
+    service.create_note(NoteCreate(body="1000 sure", author_type="human"), actor="web")
+    underscore = service.create_note(NoteCreate(body="a_b", author_type="human"), actor="web")
+    service.create_note(NoteCreate(body="axb", author_type="human"), actor="web")
+    backslash = service.create_note(NoteCreate(body="a\\b", author_type="human"), actor="web")
+    assert [n.id for n in service.list_notes(q="100%")] == [percent.id]
+    assert [n.id for n in service.list_notes(q="a_b")] == [underscore.id]
+    assert [n.id for n in service.list_notes(q="a\\b")] == [backslash.id]

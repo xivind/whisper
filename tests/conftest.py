@@ -1,10 +1,21 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from whisper.settings import Settings
 
 FIXED_NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+
+
+class FakeClock:
+    def __init__(self, now: datetime = FIXED_NOW) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **kwargs) -> None:
+        self.now += timedelta(**kwargs)
 
 
 @pytest.fixture
@@ -14,7 +25,7 @@ def settings(tmp_path):
 
 @pytest.fixture
 def clock():
-    return lambda: FIXED_NOW
+    return FakeClock()
 
 
 @pytest.fixture
@@ -24,3 +35,10 @@ def db(tmp_path):
     open_database(tmp_path / "whisper.db")
     yield database
     database.close()
+
+
+@pytest.fixture
+def service(db, clock):
+    from whisper.service import Service
+
+    return Service(clock=clock)
