@@ -1,0 +1,14 @@
+<div id="trashRegion">
+  {% if error %}{% include "_error.html" %}{% endif %}
+  {% if notes %}
+  <div class="trash-list">
+    {% for note in notes %}{% include "_trash_card.html" %}{% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>The trash is empty.</p>
+    <a class="btn btn-quiet" href="/">Back to the board</a>
+  </div>
+  {% endif %}
+  {% if oob_trash_count is defined %}<span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>{% endif %}
+</div>

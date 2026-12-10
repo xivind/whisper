@@ -1,0 +1,28 @@
+{% from "_icons.html" import icon %}
+<article class="note-card note-{{ note.color.value }} trash-card">
+  <div class="note-head">
+    <h3 class="note-title">{{ note.title or note.body.splitlines()[0] }}</h3>
+    <div class="note-actions">
+      <form hx-post="/trash/{{ note.id }}/restore" hx-target="#trashRegion" hx-swap="outerHTML">
+        <button class="btn" type="submit">{{ icon("rotate-ccw") }} Restore</button>
+      </form>
+      <form hx-post="/trash/{{ note.id }}/purge" hx-target="#trashRegion" hx-swap="outerHTML"
+            hx-confirm="Delete this note forever? This cannot be undone.">
+        <button class="btn btn-danger" type="submit">{{ icon("eraser") }} Delete forever</button>
+      </form>
+    </div>
+  </div>
+  <p class="note-body">{{ note.body|urlize }}</p>
+  <div class="note-meta">
+    <span class="badge-author">
+      {{ icon("bot" if note.author_type.value == "agent" else "user", 14) }}
+      {{ "Agent" if note.author_type.value == "agent" else "Human" }}{% if note.author_name %} · {{ note.author_name }}{% endif %}
+    </span>
+  </div>
+  <p class="trash-meta">Deleted {{ note.deleted_at|ago(now) }} · purges in {{ note.purge_at|purges_in(now) }}</p>
+  <div class="note-meta note-meta--id">
+    <button class="note-id" type="button" data-copy="{{ note.id }}" aria-label="Copy id {{ note.id }}">
+      {{ note.id }} {{ icon("copy", 15) }}
+    </button>
+  </div>
+</article>

@@ -287,6 +287,12 @@ textarea.field { resize: vertical; min-height: 88px; }
 .note-time { white-space: nowrap; }
 .note-meta--id { margin-top: calc(var(--space-2) * -1); padding-top: 0; border-top: 0; }
 
+/* Trash: a single column of cards with their actions always visible. */
+.trash-list { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
+.trash-card .note-actions { opacity: 1; margin: 0; align-items: center; gap: var(--space-2); }
+.trash-card .note-actions .btn { font-size: 13px; padding: 0 var(--space-3); }
+.trash-meta { color: var(--note-muted); font-size: 13px; line-height: 18px; }
+
 /* Inline errors: error-text on error-tint, with a dismiss button. */
 .alert-error {
   display: flex; align-items: center; gap: var(--space-2);

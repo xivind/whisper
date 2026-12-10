@@ -1,0 +1,49 @@
+{% from "_colors.html" import swatches %}
+{% from "_icons.html" import icon %}
+<form hx-post="/notes/{{ note.id }}" hx-target="#boardRegion" hx-swap="outerHTML">
+  <div class="dlg-head">
+    <h2 class="dlg-title" id="dialogTitle">Edit note</h2>
+    <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
+  </div>
+  <div class="dlg-body">
+    <input type="hidden" name="expected_version" value="{{ note.version }}">
+    {% if warning %}
+    <div class="conflict" role="alert">
+      {{ icon("alert-triangle", 18) }}
+      <p>{{ warning }}</p>
+    </div>
+    {% endif %}
+    {% if error %}<div class="alert-error" role="alert">{{ error }}</div>{% endif %}
+    <div>
+      <label class="label" for="edit-title">Title</label>
+      <input class="field" id="edit-title" name="title" type="text" maxlength="200"
+             value="{{ draft.title if draft else (note.title or '') }}">
+    </div>
+    <div>
+      <label class="label" for="edit-body">Note</label>
+      <textarea class="field" id="edit-body" name="body" rows="8" maxlength="100000"
+                required>{{ draft.body if draft else note.body }}</textarea>
+    </div>
+    <div class="swatch-group">
+      <span class="label" id="edit-colour">Colour</span>
+      {{ swatches(draft.color if draft else note.color) }}
+    </div>
+    {% if latest %}
+    <section class="latest" aria-label="Latest version">
+      <div class="latest-head">
+        <span>Latest version · {{ latest.updated_at|ago(now) }}</span>
+        <span class="badge-author">
+          {{ icon("bot" if latest.author_type.value == "agent" else "user", 14) }}
+          {{ latest.author_type.value|capitalize }}{% if latest.author_name %} · {{ latest.author_name }}{% endif %}
+        </span>
+      </div>
+      <p class="latest-title">{{ latest.title or latest.body.splitlines()[0] }}</p>
+      <p class="latest-body">{{ latest.body }}</p>
+    </section>
+    {% endif %}
+  </div>
+  <div class="dlg-foot">
+    <button class="btn btn-quiet" type="button" data-close-dialog>Cancel</button>
+    <button class="btn btn-primary" type="submit">Save</button>
+  </div>
+</form>
