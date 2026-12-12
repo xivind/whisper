@@ -196,3 +196,20 @@ def test_delete_forever_and_empty_trash_confirm_in_the_page_dialog(server, page)
     assert page.inner_text("#confirmButton").strip() == "Empty trash"
     page.click("#confirmButton")
     page.wait_for_selector("text=The trash is empty.")
+
+
+def test_danger_buttons_keep_dark_red_text_on_hover_and_press(server, page):
+    base, service = server
+    service.delete_note(note(service).id, actor="web")
+    page.goto(base + "/trash")
+    colours = "e => { const c = getComputedStyle(e); return [c.color, c.borderColor]; }"
+    error_text = "rgb(153, 27, 27)"
+    for selector in (".trash-card .btn-danger", "#emptyTrash"):
+        page.hover(selector)
+        page.wait_for_timeout(200)  # Bootstrap's transition
+        assert page.eval_on_selector(selector, colours) == [error_text, error_text]
+        page.mouse.down()  # pressed, :active
+        page.wait_for_timeout(200)
+        assert page.eval_on_selector(selector, colours) == [error_text, error_text]
+        page.mouse.move(0, 0)  # release away from the button, so nothing is clicked
+        page.mouse.up()

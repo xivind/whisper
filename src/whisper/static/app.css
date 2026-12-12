@@ -154,7 +154,8 @@ main { padding-block: var(--space-6) 48px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent); filter: brightness(0.92); }
 .btn-danger { color: var(--error-text); border-color: var(--error-text); background: var(--surface); }
-.btn-danger:hover { background: var(--error-tint); }
+/* Bootstrap turns .btn-danger text white on hover and press; keep it error-text on error-tint. */
+.btn-danger:hover, .btn.btn-danger:active { background: var(--error-tint); color: var(--error-text); border-color: var(--error-text); }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--ink-muted); }
 .btn-quiet:hover { background: var(--surface-raised); color: var(--ink); }
 .icon-btn {
