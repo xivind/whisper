@@ -6,7 +6,7 @@ from playhouse.migrate import SqliteMigrator
 from whisper.db import database
 from whisper.settings import StartupError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class SchemaMigration(Model):
@@ -35,7 +35,24 @@ def _create_notes(migrator: SqliteMigrator) -> None:
         database.execute_sql(sql)
 
 
-STEPS: tuple[Callable[[SqliteMigrator], None], ...] = (_create_notes,)
+# One row per note created or moved to the trash, for the activity graph. It holds no
+# title, body or note id, so purging a note still erases it.
+ACTIVITY_V2 = (
+    'CREATE TABLE "activity" ("id" INTEGER NOT NULL PRIMARY KEY, "at" TEXT NOT NULL, '
+    '"kind" TEXT NOT NULL, "author_type" TEXT NOT NULL)',
+    'CREATE INDEX "activity_at" ON "activity" ("at")',
+    # Existing notes count as created; nobody knows who deleted the ones in the trash.
+    'INSERT INTO "activity" ("at", "kind", "author_type") '
+    'SELECT "created_at", \'created\', "author_type" FROM "notes"',
+)
+
+
+def _create_activity(migrator: SqliteMigrator) -> None:
+    for sql in ACTIVITY_V2:
+        database.execute_sql(sql)
+
+
+STEPS: tuple[Callable[[SqliteMigrator], None], ...] = (_create_notes, _create_activity)
 
 
 def migrate() -> None:

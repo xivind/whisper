@@ -1,4 +1,4 @@
-from peewee import JSONField, IntegerField, Model, TextField
+from peewee import AutoField, JSONField, IntegerField, Model, TextField
 
 from whisper.db import UTCDateTime, database
 
@@ -20,3 +20,14 @@ class Note(Model):
     class Meta:
         database = database
         table_name = "notes"
+
+
+class Activity(Model):
+    id = AutoField()
+    at = UTCDateTime(index=True)
+    kind = TextField()  # "created" or "deleted"
+    author_type = TextField()
+
+    class Meta:
+        database = database
+        table_name = "activity"
