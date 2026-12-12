@@ -18,3 +18,7 @@ table.
 
 The latin subset covers Latin-1, including æ, ø and å. Bootstrap's JavaScript is not
 vendored: Whisper uses the native `<dialog>` and htmx.
+
+The icons in `templates/_icons.html` are path data copied from Lucide (https://lucide.dev),
+ISC licence; some of them derive from Feather, MIT licence. Both notices are in
+`templates/_icons.LICENSE`, copied from https://github.com/lucide-icons/lucide/blob/main/LICENSE.
