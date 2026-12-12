@@ -134,7 +134,7 @@ def test_a_conflict_keeps_the_draft_and_shows_the_latest(client, web_service):
 
 def test_editing_a_trashed_note_explains_the_trash(client, web_service):
     note = make(web_service, body="b")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     response = client.post(f"/notes/{note.id}", data={
         "expected_version": "1", "title": "", "body": "x", "color": "default"})
     assert response.status_code == 400
@@ -172,7 +172,7 @@ def test_urls_in_a_body_are_linkified(client, web_service):
 
 def test_the_trash_page_shows_deleted_and_purge_times(client, web_service, clock):
     note = make(web_service, body="gone")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     clock.advance(hours=2)
     html = client.get("/trash").text
     assert "Deleted 2 hours ago" in html
@@ -189,7 +189,7 @@ def test_the_trash_page_is_empty_without_trash(client):
 
 def test_restore_returns_the_note_to_the_board(client, web_service):
     note = make(web_service, body="back soon")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     response = client.post(f"/trash/{note.id}/restore")
     assert response.status_code == 200
     assert "The trash is empty." in response.text
@@ -199,7 +199,7 @@ def test_restore_returns_the_note_to_the_board(client, web_service):
 
 def test_purge_deletes_forever(client, web_service):
     note = make(web_service, body="forever gone")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     response = client.post(f"/trash/{note.id}/purge")
     assert response.status_code == 200
     assert "The trash is empty." in response.text
@@ -223,8 +223,8 @@ def test_purging_a_live_note_reports_it_is_not_in_the_trash(client, web_service)
 def test_empty_trash_removes_everything(client, web_service):
     first = make(web_service, body="a")
     second = make(web_service, body="b")
-    web_service.delete_note(first.id, actor="web")
-    web_service.delete_note(second.id, actor="web")
+    web_service.delete_note(first.id, actor="web", by="human")
+    web_service.delete_note(second.id, actor="web", by="human")
     response = client.post("/trash/empty")
     assert response.status_code == 200
     assert web_service.count_trash() == 0
@@ -255,7 +255,7 @@ def test_every_retarget_to_the_dialog_also_reswaps(client, web_service):
     invalid = client.post(f"/notes/{note.id}", data={"body": "x"})
     web_service.update_note(note.id, NoteUpdate(expected_version=1, body="agent"), actor="mcp:agent")
     conflict = client.post(f"/notes/{note.id}", data={"expected_version": "1", "body": "mine"})
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     trashed = client.post(f"/notes/{note.id}", data={"expected_version": "2", "body": "mine"})
     missing = client.get("/notes/999999/edit")
     for response in (invalid, conflict, trashed, missing):
@@ -285,7 +285,7 @@ def test_saving_deleting_and_adding_keep_the_search(client, web_service):
 
 def test_a_note_trashed_while_editing_keeps_the_draft(client, web_service):
     note = make(web_service, body="b")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     response = client.post(f"/notes/{note.id}", data={"expected_version": "1", "body": "my draft"})
     assert response.status_code == 400
     assert "That note is in the trash. Restore it first." in response.text
@@ -308,13 +308,13 @@ def test_the_poll_answers_204_while_nothing_changed(client, web_service, clock):
     moved = client.get("/notes", params={"q": "", "fp": fp})
     assert moved.status_code == 200
     fp = fingerprint(moved.text)
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     assert client.get("/notes", params={"q": "", "fp": fp}).status_code == 200
 
 
 def test_the_poll_refreshes_the_trash_count(client, web_service):
     note = make(web_service, body="b")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     html = client.get("/notes").text
     assert '<span id="trashCount" hx-swap-oob="true">1</span>' in html
 
@@ -348,7 +348,7 @@ def test_the_view_dialog_shows_the_whole_note(client, web_service):
     html = client.get(f"/notes/{note.id}").text
     assert 'id="dialogTitle"' in html and "line 29" in html
     assert f'hx-get="/notes/{note.id}/edit"' in html
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     trashed = client.get(f"/notes/{note.id}").text
     assert "line 29" in trashed and "/edit" not in trashed
     assert client.get("/notes/999999").status_code == 404
@@ -356,7 +356,7 @@ def test_the_view_dialog_shows_the_whole_note(client, web_service):
 
 def test_the_empty_trash_button_follows_the_count(client, web_service):
     note = make(web_service, body="b")
-    web_service.delete_note(note.id, actor="web")
+    web_service.delete_note(note.id, actor="web", by="human")
     page = client.get("/trash").text
     assert re.search(r'<button id="emptyTrash"(?![^>]*disabled)[^>]*>', page)
     emptied = client.post("/trash/empty").text

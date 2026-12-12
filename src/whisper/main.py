@@ -70,7 +70,7 @@ async def mcp_get_not_allowed(request: Request, call_next):
 
 
 def create_app(settings: Settings, *, clock: Clock = utcnow, start_purge: bool = True) -> FastAPI:
-    service = Service(clock=clock)
+    service = Service(clock=clock, tz=settings.tz)
     mcp = build_mcp(service)
 
     @asynccontextmanager

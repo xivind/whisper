@@ -183,7 +183,7 @@ def test_delete_asks_in_the_page_dialog_and_cancel_keeps_the_note(server, page):
 def test_delete_forever_and_empty_trash_confirm_in_the_page_dialog(server, page):
     base, service = server
     for body in ("one", "two"):
-        service.delete_note(note(service, body=body).id, actor="web")
+        service.delete_note(note(service, body=body).id, actor="web", by="human")
     page.goto(base + "/trash")
     page.locator("text=Delete forever").first.click()
     page.wait_for_selector("#confirmDialog[open]")
@@ -200,7 +200,7 @@ def test_delete_forever_and_empty_trash_confirm_in_the_page_dialog(server, page)
 
 def test_danger_buttons_keep_dark_red_text_on_hover_and_press(server, page):
     base, service = server
-    service.delete_note(note(service).id, actor="web")
+    service.delete_note(note(service).id, actor="web", by="human")
     page.goto(base + "/trash")
     colours = "e => { const c = getComputedStyle(e); return [c.color, c.borderColor]; }"
     error_text = "rgb(153, 27, 27)"

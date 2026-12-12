@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from peewee import IntegrityError
 
@@ -15,13 +16,21 @@ from whisper.errors import (
     VersionConflict,
 )
 from whisper.ids import check_ref, new_id
-from whisper.models import Note
-from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
+from whisper.models import Activity, Note
+from whisper.schemas import (
+    ActivityDay,
+    AuthorType,
+    Color,
+    NoteCreate,
+    NoteOut,
+    NoteUpdate,
+)
 
 BOARD_LIMIT = 500
 TRASH_HOURS = 48
 TRASH_AGE = timedelta(hours=TRASH_HOURS)
 MAX_CANDIDATES = 5
+ACTIVITY_DAYS = 30
 
 
 def search_text(title: str | None, body: str) -> str:
@@ -29,8 +38,9 @@ def search_text(title: str | None, body: str) -> str:
 
 
 class Service:
-    def __init__(self, clock: Clock = utcnow) -> None:
+    def __init__(self, clock: Clock = utcnow, tz: str = "UTC") -> None:
         self.clock = clock
+        self.zone = ZoneInfo(tz)  # the activity graph's days are the page's days
         self.log = logging.getLogger("whisper.service")
 
     def _now(self) -> datetime:
@@ -72,6 +82,8 @@ class Service:
                         extra=data.extra or None,
                         search_text=search_text(data.title, data.body),
                     )
+                    Activity.create(at=now, kind="created",
+                                    author_type=data.author_type.value)
             except IntegrityError:
                 continue
             author = data.author_type.value
@@ -166,10 +178,13 @@ class Service:
             NoteOut.from_model(note, trash_hours=TRASH_HOURS) for note in query
         ]
 
-    def delete_note(self, ref: str, *, actor: str) -> NoteOut:
+    def delete_note(self, ref: str, *, actor: str, by: AuthorType | str) -> NoteOut:
         note = self._resolve(ref)
         if note.deleted_at is None:
-            Note.update(deleted_at=self._now()).where(Note.id == note.id).execute()
+            now = self._now()
+            with database.atomic():
+                Note.update(deleted_at=now).where(Note.id == note.id).execute()
+                Activity.create(at=now, kind="deleted", author_type=AuthorType(by).value)
             note = self._resolve(note.id)
         author = note.author_type
         if note.author_name:
@@ -221,6 +236,20 @@ class Service:
         self._erase(ids)
         self.log.info("purge_expired count=%d actor=system", len(ids))
         return len(ids)
+
+    def get_activity(self) -> list[ActivityDay]:
+        """Notes created and moved to the trash per day, oldest first, ending today."""
+        today = self._now().astimezone(self.zone).date()
+        first = today - timedelta(days=ACTIVITY_DAYS - 1)
+        days = {first + timedelta(days=n): ActivityDay(day=first + timedelta(days=n))
+                for n in range(ACTIVITY_DAYS)}
+        start = datetime.combine(first, time(), self.zone).astimezone(timezone.utc)
+        for row in Activity.select().where(Activity.at >= start):
+            day = days.get(row.at.astimezone(self.zone).date())
+            if day is not None:
+                field = f"{row.kind}_{row.author_type}"
+                setattr(day, field, getattr(day, field) + 1)
+        return list(days.values())
 
     def count_trash(self) -> int:
         return (

@@ -123,7 +123,7 @@ def delete_note(request: Request, ref: str, q: str = Form("")):
     service = request.app.state.service
     q = q.strip()
     try:
-        service.delete_note(ref, actor="web")
+        service.delete_note(ref, actor="web", by=AuthorType.human)
     except DomainError as exc:
         return grid(request, q, error=str(exc), status_code=STATUS[type(exc)])
     return grid(request, q, headers=toast("Note moved to the trash."))

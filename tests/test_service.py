@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -173,7 +173,7 @@ def test_update_logs_the_actor_but_not_the_body(service, caplog):
 def test_delete_moves_a_note_to_the_trash_without_touching_its_content(service, clock):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
     clock.advance(hours=1)
-    trashed = service.delete_note(note.id, actor="web")
+    trashed = service.delete_note(note.id, actor="web", by="human")
     assert trashed.deleted_at == clock.now
     assert trashed.updated_at == note.updated_at and trashed.version == 1
     assert trashed.purge_at == clock.now + timedelta(hours=48)
@@ -184,15 +184,15 @@ def test_delete_moves_a_note_to_the_trash_without_touching_its_content(service, 
 
 def test_delete_is_idempotent_and_keeps_the_first_deleted_at(service, clock):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
-    first = service.delete_note(note.id, actor="web")
+    first = service.delete_note(note.id, actor="web", by="human")
     clock.advance(hours=1)
-    second = service.delete_note(note.id, actor="web")
+    second = service.delete_note(note.id, actor="web", by="human")
     assert second.deleted_at == first.deleted_at
 
 
 def test_restore_is_idempotent(service):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
-    service.delete_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
     assert service.restore_note(note.id, actor="web").deleted_at is None
     assert service.restore_note(note.id, actor="web").deleted_at is None
     assert service.count_trash() == 0
@@ -200,7 +200,7 @@ def test_restore_is_idempotent(service):
 
 def test_editing_a_trashed_note_is_refused(service):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
-    service.delete_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
     with pytest.raises(NoteInTrash):
         service.update_note(note.id, NoteUpdate(expected_version=1, body="x"), actor="web")
 
@@ -209,7 +209,7 @@ def test_purge_requires_the_trash_and_then_removes_the_row(service):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
     with pytest.raises(NoteNotInTrash):
         service.purge_note(note.id, actor="web")
-    service.delete_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
     service.purge_note(note.id, actor="web")
     with pytest.raises(NoteNotFound):
         service.get_note(note.id)
@@ -217,7 +217,7 @@ def test_purge_requires_the_trash_and_then_removes_the_row(service):
 
 def test_purge_expired_uses_the_48_hour_boundary(service, clock):
     old = service.create_note(NoteCreate(body="old", author_type="human"), actor="web")
-    service.delete_note(old.id, actor="web")
+    service.delete_note(old.id, actor="web", by="human")
     clock.advance(hours=47, minutes=59)
     assert service.purge_expired() == 0
     clock.advance(minutes=1)
@@ -228,7 +228,7 @@ def test_purge_expired_uses_the_48_hour_boundary(service, clock):
 
 def test_the_trash_hides_expired_notes_between_purge_runs(service, clock):
     note = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
-    service.delete_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
     clock.advance(hours=49)
     assert service.list_notes(trash=True) == []
     assert service.count_trash() == 0
@@ -237,8 +237,8 @@ def test_the_trash_hides_expired_notes_between_purge_runs(service, clock):
 def test_empty_trash_removes_everything_and_returns_the_count(service):
     a = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
     b = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
-    service.delete_note(a.id, actor="web")
-    service.delete_note(b.id, actor="web")
+    service.delete_note(a.id, actor="web", by="human")
+    service.delete_note(b.id, actor="web", by="human")
     assert service.empty_trash(actor="web") == 2
     assert service.count_trash() == 0
     assert service.empty_trash(actor="web") == 0
@@ -247,7 +247,7 @@ def test_empty_trash_removes_everything_and_returns_the_count(service):
 def test_a_purged_note_is_gone_from_the_database_and_its_wal(service, tmp_path):
     marker = "MARKER-7f3c9a"
     note = service.create_note(NoteCreate(body=f"secret {marker}", author_type="human"), actor="web")
-    service.delete_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
     service.purge_note(note.id, actor="web")
     assert Note.select().where(Note.id == note.id).count() == 0
     db_path = tmp_path / "whisper.db"
@@ -301,3 +301,83 @@ def test_purge_expired_retries_the_checkpoint_with_nothing_to_purge(service, mon
     monkeypatch.setattr(service, "_checkpoint", lambda: calls.append(True))
     assert service.purge_expired() == 0
     assert calls == [True]
+
+
+def _today(service):
+    return service.get_activity()[-1]
+
+
+def test_create_records_activity_by_author_type(service):
+    service.create_note(NoteCreate(body="a", author_type="agent"), actor="mcp:agent")
+    service.create_note(NoteCreate(body="h", author_type="human"), actor="web")
+    today = _today(service)
+    assert (today.created_agent, today.created_human) == (1, 1)
+    assert (today.deleted_agent, today.deleted_human) == (0, 0)
+
+
+def test_delete_records_who_deleted(service):
+    note = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="mcp:agent", by="agent")
+    today = _today(service)
+    assert (today.deleted_agent, today.deleted_human) == (1, 0)
+
+
+def test_deleting_a_trashed_note_records_nothing(service):
+    note = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web", by="human")
+    service.delete_note(note.id, actor="web", by="human")
+    assert _today(service).deleted_human == 1
+
+
+def test_restore_and_purge_record_nothing_and_keep_history(service, clock):
+    note = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
+    service.delete_note(note.id, actor="web", by="human")
+    service.restore_note(note.id, actor="web")
+    service.delete_note(note.id, actor="web", by="human")
+    service.purge_note(note.id, actor="web")
+    other = service.create_note(NoteCreate(body="b", author_type="human"), actor="web")
+    service.delete_note(other.id, actor="web", by="human")
+    service.empty_trash(actor="web")
+    service.purge_expired(clock() + timedelta(days=3))
+    today = _today(service)
+    assert (today.created_human, today.deleted_human) == (2, 3)
+    assert (today.created_agent, today.deleted_agent) == (0, 0)
+
+
+def test_get_activity_covers_30_days_with_zeros(service):
+    days = service.get_activity()
+    assert len(days) == 30
+    assert days[0].day == date(2026, 11, 11)
+    assert days[-1].day == date(2026, 12, 10)
+    assert all(d.created_agent == d.created_human == d.deleted_agent == d.deleted_human == 0
+               for d in days)
+
+
+def test_get_activity_window_edges(service, clock):
+    clock.now = FIXED_NOW - timedelta(days=30)
+    service.create_note(NoteCreate(body="too old", author_type="human"), actor="web")
+    clock.now = FIXED_NOW.replace(hour=0, minute=0)
+    service.create_note(NoteCreate(body="midnight", author_type="human"), actor="web")
+    clock.now = FIXED_NOW
+    days = service.get_activity()
+    assert sum(d.created_human for d in days) == 1
+    assert days[-1].created_human == 1
+
+
+def test_get_activity_cuts_days_in_the_display_time_zone(db, clock):
+    oslo = Service(clock=clock, tz="Europe/Oslo")
+    clock.now = datetime(2026, 12, 9, 23, 30, tzinfo=timezone.utc)  # 00:30 on the 10th in Oslo
+    oslo.create_note(NoteCreate(body="late", author_type="agent"), actor="mcp:agent")
+    clock.advance(hours=12)
+    days = oslo.get_activity()
+    assert days[-1].day == date(2026, 12, 10)
+    assert days[-1].created_agent == 1
+    assert days[-2].created_agent == 0
+
+
+def test_activity_holds_no_note_content(service, db):
+    note = service.create_note(NoteCreate(body="secret", title="t", author_type="human"),
+                               actor="web")
+    service.delete_note(note.id, actor="web", by="human")
+    columns = [c.name for c in db.get_columns("activity")]
+    assert columns == ["id", "at", "kind", "author_type"]

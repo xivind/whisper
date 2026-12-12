@@ -75,7 +75,7 @@ class Tools:
 
     def delete_note(self, ref: str) -> NoteOut:
         try:
-            return self.service.delete_note(ref, actor="mcp:agent")
+            return self.service.delete_note(ref, actor="mcp:agent", by=AuthorType.agent)
         except (DomainError, ValidationError) as exc:
             raise ToolError(_message(exc)) from exc
 

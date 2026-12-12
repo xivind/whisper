@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
 
@@ -131,3 +131,13 @@ class NoteOut(BaseModel):
             extra=note.extra,
             purge_at=purge_at,
         )
+
+
+class ActivityDay(BaseModel):
+    """One day of the activity graph: notes created and moved to the trash, by author."""
+
+    day: date
+    created_agent: int = 0
+    created_human: int = 0
+    deleted_agent: int = 0
+    deleted_human: int = 0
