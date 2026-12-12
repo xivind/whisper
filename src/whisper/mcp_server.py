@@ -5,11 +5,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from whisper.errors import DomainError
-from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
+from whisper.schemas import ActivityDay, AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
 from whisper.service import Service
 
 TOOL_NAMES = ("create_note", "get_note", "list_notes", "update_note",
-              "delete_note", "restore_note", "purge_note", "empty_trash")
+              "delete_note", "restore_note", "purge_note", "empty_trash", "get_activity")
 
 TOOL_DESCRIPTIONS = {
     "create_note": "Add a note to the shared board. author_type must be 'human' or 'agent'. "
@@ -25,6 +25,8 @@ TOOL_DESCRIPTIONS = {
     "restore_note": "Restore a note from the trash to the board.",
     "purge_note": "Delete a trashed note forever. This cannot be undone.",
     "empty_trash": "Delete every note in the trash forever. This cannot be undone.",
+    "get_activity": "Notes created and deleted per day over the last 30 days, split into "
+                    "agents and humans.",
 }
 
 
@@ -99,6 +101,9 @@ class Tools:
             return f"{count} {'note' if count == 1 else 'notes'} deleted forever."
         except (DomainError, ValidationError) as exc:
             raise ToolError(_message(exc)) from exc
+
+    def get_activity(self) -> list[ActivityDay]:
+        return self.service.get_activity()
 
 
 def build_mcp(service: Service) -> MCPServer:

@@ -135,3 +135,19 @@ def test_the_mcp_endpoint_is_mounted(client):
     assert response.status_code == 200
     assert "serverInfo" in response.text
     assert "whisper" in response.text
+
+
+def test_get_activity_returns_30_days(service):
+    note = make(service, author_type="agent")
+    tools(service).delete_note(ref=note.id)
+    days = tools(service).get_activity()
+    assert len(days) == 30
+    assert (days[-1].created_agent, days[-1].deleted_agent) == (1, 1)
+    assert (days[-1].created_human, days[-1].deleted_human) == (0, 0)
+
+
+def test_get_activity_has_its_description(service):
+    from whisper.mcp_server import TOOL_DESCRIPTIONS
+
+    assert TOOL_DESCRIPTIONS["get_activity"] == (
+        "Notes created and deleted per day over the last 30 days, split into agents and humans.")

@@ -82,3 +82,17 @@ def test_both_surfaces_expose_the_same_operation_set(app):
     assert public == set(TOOL_NAMES)
     service_ops = {name for name in dir(Service) if not name.startswith("_")}
     assert set(TOOL_NAMES) == service_ops - {"purge_expired", "count_trash"}
+
+
+def test_activity_is_the_same_on_both_surfaces(client, web_service):
+    create_via_web(client, body="from the web")
+    web_note = web_service.list_notes()[0]
+    client.post(f"/notes/{web_note.id}/delete")
+    tools = Tools(web_service)
+    agent_note = tools.create_note(body="from an agent", author_type="agent")
+    tools.delete_note(agent_note.id)
+    days = tools.get_activity()
+    assert days == web_service.get_activity()
+    today = days[-1]
+    assert (today.created_human, today.deleted_human) == (1, 1)
+    assert (today.created_agent, today.deleted_agent) == (1, 1)
