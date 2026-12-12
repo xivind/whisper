@@ -11,11 +11,12 @@
 {% endblock %}
 
 {% block content %}
-<div class="row">
-  <div class="col-12">
+<div class="title-row">
+  <div>
     <h1 class="page-title">Notes</h1>
     <p class="page-sub">One shared board for you and your agents.</p>
   </div>
+  {% include "_activity.html" %}
 </div>
 {% include "_board.html" %}
 {% endblock %}

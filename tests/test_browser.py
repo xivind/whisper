@@ -227,3 +227,37 @@ def test_a_long_author_badge_wraps_inside_the_card(server, page):
     }"""
     badge_right, card_right = page.evaluate(edges)
     assert badge_right <= card_right
+
+
+def boxes(page):
+    return page.evaluate("""() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      const t = r('.page-title').top, s = r('.page-sub');
+      return {title: {top: t, bottom: s.bottom, right: Math.max(r('.page-title').right, s.right)},
+              chart: r('#activity'), width: document.documentElement.clientWidth};
+    }""")
+
+
+def test_the_chart_sits_beside_the_title_on_desktop(server, page):
+    base, service = server
+    note(service)
+    page.set_viewport_size({"width": 1300, "height": 900})
+    page.goto(base)
+    b = boxes(page)
+    title, chart = b["title"], b["chart"]
+    assert chart["left"] > title["right"]
+    assert chart["top"] < title["bottom"]
+    title_mid = (title["top"] + title["bottom"]) / 2
+    chart_mid = chart["top"] + chart["height"] / 2
+    assert abs(title_mid - chart_mid) <= 2
+    assert chart["right"] <= b["width"]
+
+
+def test_the_chart_moves_below_the_title_on_a_phone(server, page):
+    base, service = server
+    note(service)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(base)
+    b = boxes(page)
+    assert b["chart"]["top"] >= b["title"]["bottom"]
+    assert b["chart"]["right"] <= b["width"]

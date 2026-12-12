@@ -21,5 +21,6 @@
       <p>No notes yet. Write one above, or connect an agent to <code>/mcp</code>.</p>
     </div>
   {% endif %}
-  {% if oob_trash_count is defined %}<span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>{% endif %}
+  {% if oob_trash_count is defined %}<span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>
+  {% with oob=True %}{% include "_activity.html" %}{% endwith %}{% endif %}
 </div>

@@ -1,0 +1,24 @@
+<figure class="activity" id="activity"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <figcaption class="activity-head">
+    <span class="activity-title">Activity, last 30 days</span>
+    <span class="activity-key">
+      <span><span class="key-swatch key-agent"></span>Agents</span>
+      <span><span class="key-swatch key-human"></span>Human</span>
+    </span>
+  </figcaption>
+  <div class="activity-body">
+    <div class="activity-totals">
+      <span>Created <b>{{ activity.created }}</b></span>
+      <span>Deleted <b>{{ activity.deleted }}</b></span>
+    </div>
+    <svg viewBox="0 0 {{ activity.width }} {{ activity.height }}" role="img" aria-label="{{ activity.label }}">
+      {%- for day in activity.days %}{% if day.bars %}
+      <g><title>{{ day.title }}</title>
+        {%- for bar in day.bars %}<rect class="bar-{{ bar.who }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.w }}" height="{{ bar.h }}" rx="1.5"></rect>{% endfor -%}
+      </g>{% endif %}{% endfor %}
+      <line class="activity-axis" x1="0" y1="{{ activity.mid }}" x2="{{ activity.width }}" y2="{{ activity.mid }}"></line>
+    </svg>
+    <span></span>
+    <div class="activity-dates"><span>{{ activity.first_label }}</span><span>Today</span></div>
+  </div>
+</figure>

@@ -17,6 +17,7 @@ from whisper.errors import (
 from whisper.schemas import AuthorType, NoteCreate, NoteUpdate
 from whisper.service import BOARD_LIMIT
 from whisper.templating import render
+from whisper.web.activity import chart
 from whisper.web.filters import ago
 
 router = APIRouter()
@@ -46,7 +47,8 @@ def board_values(request: Request, q: str) -> dict:
     """What the grid shows, plus a fingerprint the 5-second poll sends back.
 
     The fingerprint covers everything the grid renders that can change: which notes,
-    their versions and colours, their relative times, and the trash count.
+    their versions and colours, their relative times, the trash count, and the activity
+    graph's days (swapped out-of-band with the grid).
     """
     service = request.app.state.service
     notes = service.list_notes(q=q or None, limit=BOARD_LIMIT)
@@ -55,7 +57,11 @@ def board_values(request: Request, q: str) -> dict:
     digest = hashlib.sha256(f"{q}\n{trash_count}".encode())
     for note in notes:
         digest.update(f"\n{note.id} {note.version} {ago(note.updated_at, now, tz)}".encode())
-    return {"notes": notes, "q": q, "trash_count": trash_count, "fp": digest.hexdigest()[:16]}
+    days = service.get_activity()
+    for day in days:
+        digest.update(f"\n{day.model_dump_json()}".encode())
+    return {"notes": notes, "q": q, "trash_count": trash_count, "activity": chart(days),
+            "fp": digest.hexdigest()[:16]}
 
 
 def grid(request: Request, q: str, *, template: str = "_grid.html", status_code: int = 200,

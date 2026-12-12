@@ -376,3 +376,33 @@ def test_an_unknown_host_is_refused_everywhere(client):
     assert client.get("/health", headers={"Host": "127.0.0.1:8000"}).status_code == 200
     assert client.get("/health", headers={"Host": "[::1]:8000"}).status_code == 200
     assert client.get("/health", headers={"Host": "localhost"}).status_code == 200
+
+
+def test_the_board_shows_the_activity_chart(client, web_service):
+    make(web_service)
+    html = client.get("/").text
+    assert 'id="activity"' in html
+    assert "Activity, last 30 days" in html
+    assert "Created <b>1</b>" in html and "Deleted <b>0</b>" in html
+    assert 'hx-swap-oob' not in html.split('id="activity"')[0].rsplit("<", 1)[-1]
+
+
+def test_the_poll_redraws_the_chart_after_a_change(client, web_service):
+    fp = fingerprint(client.get("/").text)
+    assert client.get("/notes", params={"q": "", "fp": fp}).status_code == 204
+    make(web_service, author_type="agent")
+    moved = client.get("/notes", params={"q": "", "fp": fp})
+    assert moved.status_code == 200
+    assert re.search(r'<figure[^>]*id="activity"[^>]*hx-swap-oob="true"', moved.text)
+    assert "Created <b>1</b>" in moved.text
+
+
+def test_the_chart_ignores_the_search(client, web_service):
+    make(web_service, body="one")
+    make(web_service, body="two")
+    html = client.get("/notes", params={"q": "zzz"}).text
+    assert "Created <b>2</b>" in html
+
+
+def test_the_trash_page_has_no_chart(client):
+    assert 'id="activity"' not in client.get("/trash").text
