@@ -6,7 +6,7 @@ anything.
 ## Whisper
 
 Whisper is a shared note board for one person and the agents they work with. Humans use a
-small, Keep-like web page; agents use an MCP server; both see and change the same notes.
+small, simple web page; agents use an MCP server; both see and change the same notes.
 Everything lives in one SQLite database in one container, reachable only on the home LAN.
 
 ## Read first

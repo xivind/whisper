@@ -1,7 +1,7 @@
 # Whisper
 
 Whisper is a shared note board for one person and the agents they work with. Humans use a
-small, Keep-like web page; agents use an MCP server; both see and change the same notes.
+small, simple web page; agents use an MCP server; both see and change the same notes.
 The look is calm and tool-like: one blue accent, Inter, a light theme only, English UI, no
 emoji. The notes' colours are the only colourful thing on the page; everything around them
 stays quiet.

@@ -8,7 +8,7 @@ Status: approved; implementation review fixes folded in on 2026-12-10
 
 Whisper is a shared note board for one person and the agents they work with. Today the
 owner relays text between agent sessions by hand. Whisper replaces that: humans use a
-small Google Keep-like web page; agents use an MCP server; both see and change the same
+small, simple web page; agents use an MCP server; both see and change the same
 notes. One container, one SQLite database on a named volume, reachable only on the home
 LAN.
 
@@ -45,7 +45,7 @@ LAN.
 - A behavior that exists in the GUI but not in MCP, or the reverse.
 - Notes lost on a container restart.
 - An agent can overwrite a human edit without either side noticing.
-- The board feels like a raw form dump rather than a calm, Keep-like page.
+- The board feels like a raw form dump rather than a calm, simple page.
 - Secrets or personal data from the owner end up in the repository.
 - The app becomes reachable from outside the LAN by accident.
 
@@ -476,7 +476,7 @@ A "Whisper" profile is created before UI code, following `route-tools` for the l
   composer, edit dialog, trash and empty state.
 - The configurator is the reference for the page shell, dialogs, toast, copy fallback,
   request spinner, vendoring and cache-busting. Its dark palette and framework-free CSS
-  are not carried over: Whisper is light, Keep-like, and uses Bootstrap 5.
+  are not carried over: Whisper is light, simple, and uses Bootstrap 5.
 - Inter, light theme only, one accent (`#1d4ed8`), sentence case, English, no emoji,
   Lucide icons. Inter is vendored (the configurator's woff2 set), not loaded from Google
   Fonts.
