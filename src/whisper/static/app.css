@@ -283,9 +283,11 @@ textarea.field { resize: vertical; min-height: 88px; }
 }
 .badge-author {
   display: inline-flex; align-items: center; gap: var(--space-1);
-  padding: 2px var(--space-2); border-radius: 999px;
+  /* A long author name wraps inside the card; radius-md is still a pill on one line. */
+  min-width: 0; overflow-wrap: anywhere;
+  padding: 2px var(--space-2); border-radius: var(--radius-md);
   background: var(--surface-raised); color: var(--ink-muted);
-  font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap;
+  font-size: 13px; font-weight: 600; line-height: 18px;
 }
 .badge-author svg { width: 14px; height: 14px; }
 .note-meta {

@@ -213,3 +213,17 @@ def test_danger_buttons_keep_dark_red_text_on_hover_and_press(server, page):
         assert page.eval_on_selector(selector, colours) == [error_text, error_text]
         page.mouse.move(0, 0)  # release away from the button, so nothing is clicked
         page.mouse.up()
+
+
+def test_a_long_author_badge_wraps_inside_the_card(server, page):
+    base, service = server
+    note(service, author_name="Claude (reviewer, Les Causeurs) on the long branch")
+    page.set_viewport_size({"width": 1300, "height": 900})  # four narrow columns
+    page.goto(base)
+    edges = """() => {
+      const card = document.querySelector('.note-card').getBoundingClientRect();
+      const badge = document.querySelector('.badge-author').getBoundingClientRect();
+      return [badge.right, card.right];
+    }"""
+    badge_right, card_right = page.evaluate(edges)
+    assert badge_right <= card_right
