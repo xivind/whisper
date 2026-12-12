@@ -353,6 +353,9 @@ dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); 
   border-top: 1px solid var(--line);
 }
 
+.confirm-dialog { width: min(440px, calc(100vw - 32px)); }
+.confirm-dialog #confirmDetail:empty { display: none; }
+
 /* Conflict warning and the read-only latest version */
 .conflict {
   display: flex; align-items: flex-start; gap: var(--space-2);

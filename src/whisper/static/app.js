@@ -95,6 +95,30 @@ dialog.addEventListener("close", () => {
   dialogBody.innerHTML = "";
 });
 
+// hx-confirm asks in the page's own dialog, not the browser's box. The element may carry
+// data-confirm-detail (a sentence under the question) and data-confirm-button (its label).
+const confirmDialog = document.getElementById("confirmDialog");
+let confirmedRequest = null;
+
+document.body.addEventListener("htmx:confirm", (event) => {
+  if (!event.detail.question) return;
+  event.preventDefault();
+  const source = event.detail.elt.closest("[hx-confirm]") || event.detail.elt;
+  document.getElementById("confirmTitle").textContent = event.detail.question;
+  document.getElementById("confirmDetail").textContent = source.dataset.confirmDetail || "";
+  document.getElementById("confirmButton").textContent = source.dataset.confirmButton || "Confirm";
+  confirmedRequest = event.detail.issueRequest;
+  confirmDialog.returnValue = "";
+  confirmDialog.showModal();
+});
+
+// Escape and the close button leave returnValue empty or "cancel": nothing is sent.
+confirmDialog.addEventListener("close", () => {
+  const issue = confirmedRequest;
+  confirmedRequest = null;
+  if (confirmDialog.returnValue === "confirm" && issue) issue(true);
+});
+
 // Copy buttons. navigator.clipboard needs HTTPS or localhost; on the LAN over http the old
 // way still works, with a field next to the button: an open modal dialog makes the rest of
 // the page inert.

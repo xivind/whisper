@@ -29,6 +29,21 @@
 
 <dialog id="dialog" tabindex="-1" aria-labelledby="dialogTitle"><div id="dialogBody"></div></dialog>
 
+{# hx-confirm opens this instead of the browser's box; app.js fills it in. #}
+<dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmDetail">
+  <form method="dialog">
+    <div class="dlg-head">
+      <h2 class="dlg-title" id="confirmTitle"></h2>
+      <button class="icon-btn" type="submit" value="cancel" aria-label="Close">{{ icon("x", 18) }}</button>
+    </div>
+    <div class="dlg-body"><p id="confirmDetail"></p></div>
+    <div class="dlg-foot">
+      <button class="btn btn-quiet" type="submit" value="cancel" autofocus>Cancel</button>
+      <button class="btn btn-danger" id="confirmButton" type="submit" value="confirm"></button>
+    </div>
+  </form>
+</dialog>
+
 <div id="messageToast" class="toast" popover="manual" role="status" aria-live="polite">
   <div class="toast-head">
     <strong id="toastTitle"></strong>

@@ -55,8 +55,9 @@ def page():
     with sync_api.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROMIUM, args=["--no-sandbox"])
         tab = browser.new_page()
-        tab.on("dialog", lambda d: d.accept())  # hx-confirm
         errors = []
+        # Confirmations use the page's own dialog; a native one is a failure.
+        tab.on("dialog", lambda d: (errors.append(f"native dialog: {d.message}"), d.dismiss()))
         tab.on("console", lambda m: errors.append(m.text) if "htmx" in m.text else None)
         yield tab
         browser.close()
@@ -150,6 +151,7 @@ def test_delete_restore_and_the_trash_controls(server, page):
     note(service, body="to the trash")
     page.goto(base)
     page.click('button[aria-label="Delete note"]')
+    page.click("#confirmDialog[open] #confirmButton")
     page.wait_for_function("document.getElementById('trashCount').textContent.trim() === '1'")
     page.goto(base + "/trash")
     assert page.is_enabled("#emptyTrash")
@@ -157,3 +159,40 @@ def test_delete_restore_and_the_trash_controls(server, page):
     page.wait_for_selector("text=The trash is empty.")
     assert page.is_disabled("#emptyTrash")
     assert page.inner_text("#trashCount").strip() == "0"
+
+
+def test_delete_asks_in_the_page_dialog_and_cancel_keeps_the_note(server, page):
+    base, service = server
+    n = note(service, body="keep me")
+    page.goto(base)
+    page.click('button[aria-label="Delete note"]')
+    page.wait_for_selector("#confirmDialog[open]")
+    assert page.inner_text("#confirmTitle") == "Move this note to the trash?"
+    assert page.inner_text("#confirmButton").strip() == "Move to trash"
+    page.click("#confirmDialog >> text=Cancel")
+    assert not page.evaluate("document.getElementById('confirmDialog').open")
+    page.click('button[aria-label="Delete note"]')
+    page.wait_for_selector("#confirmDialog[open]")
+    page.keyboard.press("Escape")
+    assert not page.evaluate("document.getElementById('confirmDialog').open")
+    page.wait_for_timeout(300)
+    assert service.get_note(n.id).deleted_at is None
+    assert page.inner_text("#trashCount").strip() == "0"
+
+
+def test_delete_forever_and_empty_trash_confirm_in_the_page_dialog(server, page):
+    base, service = server
+    for body in ("one", "two"):
+        service.delete_note(note(service, body=body).id, actor="web")
+    page.goto(base + "/trash")
+    page.locator("text=Delete forever").first.click()
+    page.wait_for_selector("#confirmDialog[open]")
+    assert "cannot be undone" in page.inner_text("#confirmDetail")
+    assert page.inner_text("#confirmButton").strip() == "Delete forever"
+    page.click("#confirmButton")
+    page.wait_for_function("document.querySelectorAll('.trash-card').length === 1")
+    page.click("#emptyTrash")
+    page.wait_for_selector("#confirmDialog[open]")
+    assert page.inner_text("#confirmButton").strip() == "Empty trash"
+    page.click("#confirmButton")
+    page.wait_for_selector("text=The trash is empty.")

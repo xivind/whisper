@@ -48,6 +48,17 @@ def test_the_shell_has_one_dialog_and_one_popover_toast(client):
     assert 'id="toastMessage"' in html
 
 
+def test_the_shell_has_a_confirm_dialog_instead_of_the_native_box(client):
+    html = client.get("/").text
+    assert html.count('<dialog id="confirmDialog"') == 1
+    for part in ('id="confirmTitle"', 'id="confirmDetail"', 'id="confirmButton"',
+                 '<form method="dialog"', 'value="confirm"'):
+        assert part in html
+    js = client.get("/static/app.js").text
+    assert "htmx:confirm" in js and "event.detail.issueRequest" in js
+    assert "window.confirm" not in js
+
+
 def test_the_scripts_implement_the_mechanics(client):
     js = client.get("/static/app.js").text
     assert "showModal()" in js and "dialog.focus()" in js

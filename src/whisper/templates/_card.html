@@ -7,7 +7,9 @@
       <button class="icon-btn" type="button" aria-label="Edit note"
               hx-get="/notes/{{ note.id }}/edit" hx-target="#dialogBody" hx-swap="innerHTML">{{ icon("pencil", 18) }}</button>
       <form hx-post="/notes/{{ note.id }}/delete" hx-target="#boardRegion" hx-swap="outerHTML"
-            hx-include="#search" hx-confirm="Move this note to the trash?">
+            hx-include="#search" hx-confirm="Move this note to the trash?"
+            data-confirm-detail="It stays in the trash for 48 hours, and you can restore it until then."
+            data-confirm-button="Move to trash">
         <button class="icon-btn" type="submit" aria-label="Delete note">{{ icon("trash-2", 18) }}</button>
       </form>
     </div>

@@ -8,7 +8,8 @@
         <button class="btn" type="submit">{{ icon("rotate-ccw") }} Restore</button>
       </form>
       <form hx-post="/trash/{{ note.id }}/purge" hx-target="#trashRegion" hx-swap="outerHTML"
-            hx-confirm="Delete this note forever? This cannot be undone.">
+            hx-confirm="Delete this note forever?" data-confirm-detail="This cannot be undone."
+            data-confirm-button="Delete forever">
         <button class="btn btn-danger" type="submit">{{ icon("eraser") }} Delete forever</button>
       </form>
     </div>
