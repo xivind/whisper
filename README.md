@@ -93,6 +93,7 @@ Use your own address in place of `<LAN-IP>`; never commit a real LAN address or 
 | `restore_note` | `ref` | `NoteOut` |
 | `purge_note` | `ref` | confirmation string |
 | `empty_trash` | — | confirmation string |
+| `get_activity` | — | `list[ActivityDay]`: the last 30 days, oldest first |
 
 Read with `get_note` before `update_note`: `expected_version` is required and a stale value
 is refused. Ids may be shortened to a unique prefix of 3 or more characters, with an

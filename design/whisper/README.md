@@ -18,6 +18,12 @@ stays quiet.
   `note-green`, `note-blue`, `note-pink`, `note-purple`, `note-orange` and `note-grey`, each
   an accessible tint read with `ink` text. Notes store the token name, never the hex, so the
   palette can change without touching data.
+- The activity graph's agents' columns use `accent`; its human columns
+  use `chart-human` (`#8b5cf6`), a data colour used nowhere else. It is not a second
+  accent: nothing tappable, no text and no state uses it. It measures 4.05:1 on
+  `surface-raised` and 4.23:1 on `surface` (above the 3:1 graphics need), and differs from
+  `accent` in lightness (1.58:1), so agents and humans stay apart without colour vision. The
+  key's words ("Agents", "Human") carry the meaning too.
 - Author badges are neutral: `ink-muted` on `surface-raised`. They carry text ("Human",
   "Agent", plus the agent's name), so colour is never the only signal.
 - Green, amber and red are one feedback scale and mean the same everywhere: `success-text`
@@ -41,11 +47,13 @@ Numbers that line up (counts, times) use tabular figures.
 Bootstrap 5 provides the grid and base components; the tokens and a small `app.css` override
 its look. The page is a centred container (about 1120 px) with 16 px gutters. The header is
 one row: the logo and wordmark on the left (on phones the logo alone, with the word kept for
-screen readers, so the search keeps its room), the trash link on the right. The board's cards sit in CSS
-columns, 1/2/3/4 by width, with `break-inside: avoid` so a card is never split; cards have
-16 px padding, 12 px gaps and `radius-lg`. Sections are `space-6` apart. The composer sits
-above the grid and outside the polled region, so a refresh cannot wipe what the human is
-typing.
+screen readers, so the search keeps its room), the trash link on the right. On the board
+page the title row holds the title on the left and the activity graph on the right, centred
+vertically; on narrow screens the graph wraps below the title at full width. The board's
+cards sit in CSS columns, 1/2/3/4 by width, with `break-inside: avoid` so a card is never
+split; cards have 16 px padding, 12 px gaps and `radius-lg`. Sections are `space-6` apart.
+The composer sits above the grid and outside the polled region, so a refresh cannot wipe
+what the human is typing.
 
 ## Focus and targets
 

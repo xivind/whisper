@@ -63,8 +63,8 @@ src/whisper/
   logging_setup.py one UTC format for the app and uvicorn
   db.py            DatabaseProxy, SQLite pragmas, UTCDateTime
   migrations.py    schema_migrations, SCHEMA_VERSION, frozen STEPS, playhouse.migrate
-  models.py        Peewee Note model
-  schemas.py       NoteCreate, NoteUpdate, NoteOut, enums
+  models.py        Peewee Note and Activity models
+  schemas.py       NoteCreate, NoteUpdate, NoteOut, ActivityDay, enums
   errors.py        domain exceptions and shared messages
   ids.py           short id generation, prefix resolution helpers
   service.py       Service class; the only DB reader/writer; board/trash constants
@@ -75,9 +75,10 @@ src/whisper/
   web/
     routes.py      full pages, htmx fragments and POST actions
     filters.py     ago, absolute time, purge countdown, card title
+    activity.py    geometry of the activity graph (mirrored columns)
   templates/       base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
                    _composer.html, _edit_dialog.html, _view_dialog.html, _trash_card.html,
-                   _trash_list.html, _empty_button.html, ...
+                   _trash_list.html, _empty_button.html, _activity.html, ...
   static/          app.css, app.js, favicon.svg (also the header logo),
                    apple-touch-icon.png, vendor/
 tests/
@@ -97,6 +98,10 @@ tests/
 - Delete moves a note to the trash by setting `deleted_at`. Trashed notes are purged
   automatically 48 hours after deletion; restore and permanent delete are available from both
   surfaces.
+- The `activity` table logs one row per note created (by its `author_type`) or moved to the
+  trash (web counts as `human`, MCP as `agent`): time, kind and author type only, no title,
+  body or id. Restore, purge and empty trash add nothing, and purges keep it. The board's
+  activity graph and `get_activity` count its last 30 days in the display time zone.
 - Permanent delete is a real `DELETE`, not another flag. `PRAGMA secure_delete=ON` zeroes the
   freed content, and a `wal_checkpoint(TRUNCATE)` empties the WAL; `empty_trash` also runs
   `VACUUM`. The guarantee covers the live database file and its WAL only. It does not reach
@@ -166,27 +171,34 @@ Test files:
   allowed hosts.
 - `test_db.py`: pragmas including `secure_delete`, UTC datetime round-trip, health 200 and
   503.
-- `test_migrations.py`: fresh database at version 1, idempotent re-run, a failing step rolls
-  back, step 1 independent of the live model, a newer database refuses to start.
+- `test_migrations.py`: fresh database at version 2, idempotent re-run, a failing step rolls
+  back, steps 1 and 2 independent of the live models, a version-1 database upgrades and
+  backfills creations, a newer database refuses to start.
 - `test_service.py`: create, get, list filters/search/order, partial update, version
   conflicts, delete/restore/purge, the 48-hour boundary, empty trash, logging without the
-  body, and erasure from the database file and WAL.
+  body, erasure from the database file and WAL, and the activity log (what counts, the
+  30-day window, days in the display time zone).
 - `test_web.py`: board, create, search, edit dialog, conflict with the draft kept, trash,
   restore, purge, empty trash, HTML escaping, URL linkification, the `Origin` and `Host`
   checks, dialog swap headers, drafts kept on every error, the poll's 204, search kept on
-  save, and the view dialog.
+  save, the view dialog, and the activity graph (shown, redrawn by the poll, not filtered
+  by search, absent from the trash).
 - `test_shell.py`: no internet assets, commit cache-busting, the dialog and toast shell, the
   page scripts' mechanics, and the time filters.
 - `test_mcp.py`: tool registration and descriptions, every tool's happy path, `ToolError`
   messages, required `author_type`, stale updates, ambiguous ids, and the mounted endpoint.
 - `test_parity.py`: the same scenario through both adapters, matching results and error text,
-  the shared service object, and the same operation set.
+  the shared service object, the same operation set, and the same activity.
+- `test_activity_chart.py`: the graph's geometry: empty history, a burst day inside its half,
+  the minimum scale, agents next to the line, and the day titles.
 - `test_healthcheck.py`: `check()` accepts an ok response and rejects a bad body or an error.
 - `test_backup.py`: the copy includes the WAL, leaves the database and WAL untouched, is not
   blocked by an open write and leaves its changes out, and fails cleanly without a database.
 - `test_scripts.py`: `create-container-whisper.sh` refuses wildcard binds before any docker
   call, builds before replacing, and passes the allowed hosts (fake `docker` and `git`).
 - `test_browser.py`: Chromium against a live server; skipped without Playwright and Chromium.
+  Includes the author badge wrapping and the graph beside the title (desktop) or below it
+  (phone).
 
 Fixtures in `tests/conftest.py`: `settings` (temporary database path, commit and
 `testserver` as an allowed host), `clock`

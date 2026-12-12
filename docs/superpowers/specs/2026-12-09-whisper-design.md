@@ -293,20 +293,26 @@ Schema evolution:
 
 ```
 class Service:
-    def __init__(self, clock: Clock = utcnow): ...
+    def __init__(self, clock: Clock = utcnow, tz: str = "UTC"): ...
 
     def create_note(self, data: NoteCreate, *, actor: str) -> NoteOut
     def get_note(self, ref: str) -> NoteOut
     def list_notes(self, q=None, color=None, author_type=None, trash=False,
                    limit=100, offset=0) -> list[NoteOut]
     def update_note(self, ref: str, data: NoteUpdate, *, actor: str) -> NoteOut
-    def delete_note(self, ref: str, *, actor: str) -> NoteOut
+    def delete_note(self, ref: str, *, actor: str, by: AuthorType | str) -> NoteOut
     def restore_note(self, ref: str, *, actor: str) -> NoteOut
     def purge_note(self, ref: str, *, actor: str) -> None
     def empty_trash(self, *, actor: str) -> int
     def purge_expired(self, now=None) -> int
     def count_trash(self) -> int
+    def get_activity(self) -> list[ActivityDay]
 ```
+
+Activity (added 2026-12-12, see `2026-12-12-activity-graph-design.md`): `create_note` and
+`delete_note` log a row in the `activity` table (schema version 2) in the same transaction;
+`delete_note`'s `by` says who moved the note to the trash. `get_activity` counts the last 30
+days in `tz`, with zeros for quiet days.
 
 The clock supplies `created_at`, `updated_at`, `deleted_at` and the trash cutoff;
 `purge_expired(now)` overrides it in tests. The board limit (500), the trash age (48
@@ -374,6 +380,7 @@ Tools:
 | `restore_note` | `ref` | `NoteOut` |
 | `purge_note` | `ref` | confirmation string |
 | `empty_trash` | — | confirmation string |
+| `get_activity` | — | `list[ActivityDay]`: the last 30 days, oldest first |
 
 Tool descriptions state: notes are shared; `author_type` must be `human` or `agent`; ids
 are 6 characters and may be abbreviated to a unique prefix of 3+; delete moves to a
@@ -389,7 +396,7 @@ Routes:
 
 | method and path | purpose |
 |---|---|
-| `GET /` | board: header, composer, search, grid, trash link |
+| `GET /` | board: header, title row with the activity graph, composer, search, grid, trash link |
 | `GET /notes` | board grid fragment for htmx polling and search; 204 when the poll's fingerprint still matches |
 | `POST /notes` | create; returns the refreshed board |
 | `GET /notes/{ref}` | read-only dialog with the whole note (cards clamp at 8 lines) |
