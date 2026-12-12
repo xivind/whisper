@@ -8,6 +8,7 @@ from whisper.schemas import ActivityDay
 WIDTH = 420
 HEIGHT = 112
 MIN_PEAK = 4  # one note on a quiet month does not draw a full-height column
+MIN_STEP = 2.5  # a non-empty segment: at least 1.5 px drawn plus the 1 px gap, even beside a huge day
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,8 @@ def chart(days: list[ActivityDay]) -> Chart:
     mid = HEIGHT / 2
     peak = max([MIN_PEAK] + [max(d.created_agent + d.created_human,
                                  d.deleted_agent + d.deleted_human) for d in days])
-    unit = (mid - 4) / peak
+    # The scale leaves room for one minimum-height segment on top of the tallest column.
+    unit = (mid - 4 - MIN_STEP) / peak
     slot = WIDTH / len(days)
     width = round(slot * 0.62)
     out = []
@@ -74,13 +76,15 @@ def chart(days: list[ActivityDay]) -> Chart:
         edge = mid - 1  # created columns grow up from just above the line, agents first
         for count, who in ((d.created_agent, "agent"), (d.created_human, "human")):
             if count:
-                edge -= count * unit
-                bars.append(Bar(x, round(edge, 1), width, round(count * unit - 1, 1), who))
+                step = max(count * unit, MIN_STEP)
+                edge -= step
+                bars.append(Bar(x, round(edge, 1), width, round(step - 1, 1), who))
         edge = mid + 1  # deleted columns hang down from just below it
         for count, who in ((d.deleted_agent, "agent"), (d.deleted_human, "human")):
             if count:
-                bars.append(Bar(x, round(edge + 1, 1), width, round(count * unit - 1, 1), who))
-                edge += count * unit
+                step = max(count * unit, MIN_STEP)
+                bars.append(Bar(x, round(edge + 1, 1), width, round(step - 1, 1), who))
+                edge += step
         out.append(ChartDay(_title(d), bars))
     created = sum(d.created_agent + d.created_human for d in days)
     deleted = sum(d.deleted_agent + d.deleted_human for d in days)

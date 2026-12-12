@@ -35,7 +35,7 @@ def test_a_burst_day_stays_inside_its_half():
 def test_one_note_does_not_fill_the_half():
     c = chart(days(created_human=1))
     (bar,) = c.bars
-    assert abs(bar.h - (c.mid - 4) / 4) <= 1.5
+    assert c.mid / 5 < bar.h < c.mid / 3  # about a quarter of its half, not all of it
 
 
 def test_agents_sit_next_to_the_line():
@@ -52,3 +52,16 @@ def test_day_titles():
     assert c.days[0].title == "11 Nov: nothing"
     c = chart(days(created_agent=1))
     assert c.days[-1].title == "10 Dec: 1 created (1 agent)"
+
+
+def test_one_note_stays_visible_beside_a_huge_day():
+    history = days(created_agent=60, created_human=1)
+    history[3] = ActivityDay(day=history[3].day, deleted_human=1)
+    c = chart(history)
+    assert len(c.bars) == 3
+    for bar in c.bars:
+        assert bar.h >= 1.5
+        if bar.y < c.mid:
+            assert bar.y >= 0 and bar.y + bar.h <= c.mid
+        else:
+            assert bar.y + bar.h <= c.height
