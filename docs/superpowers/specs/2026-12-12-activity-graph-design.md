@@ -116,7 +116,7 @@ It goes into `TOOL_NAMES`, `TOOL_DESCRIPTIONS` and the parity tests' operation s
 - A partial `_activity.html`, rendered on the board page only (not the trash page), in the
   title row: the title block on the left, the chart on the right, both centred vertically.
   When the row is too narrow for both (phones, narrow tablets), the chart wraps below the
-  title at full width.
+  title, as wide as the page allows up to its 540 px.
 - Above the chart: "Activity, last 30 days" on the left, the key on the right ("Agents",
   "Human", each with a 10 px square swatch). Below it: the first day's date ("13 Nov") on the
   left and "Today" on the right.

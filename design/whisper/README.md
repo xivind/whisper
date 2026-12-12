@@ -49,11 +49,11 @@ its look. The page is a centred container (about 1120 px) with 16 px gutters. Th
 one row: the logo and wordmark on the left (on phones the logo alone, with the word kept for
 screen readers, so the search keeps its room), the trash link on the right. On the board
 page the title row holds the title on the left and the activity graph on the right, centred
-vertically; on narrow screens the graph wraps below the title at full width. The board's
-cards sit in CSS columns, 1/2/3/4 by width, with `break-inside: avoid` so a card is never
-split; cards have 16 px padding, 12 px gaps and `radius-lg`. Sections are `space-6` apart.
-The composer sits above the grid and outside the polled region, so a refresh cannot wipe
-what the human is typing.
+vertically; on narrow screens the graph wraps below the title, as wide as the page allows up
+to 540 px. The board's cards sit in CSS columns, 1/2/3/4 by width, with `break-inside:
+avoid` so a card is never split; cards have 16 px padding, 12 px gaps and `radius-lg`.
+Sections are `space-6` apart. The composer sits above the grid and outside the polled
+region, so a refresh cannot wipe what the human is typing.
 
 ## Focus and targets
 

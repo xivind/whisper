@@ -248,7 +248,9 @@ Permanent deletion means erased from the live database:
 
 - All three paths (`purge_note`, `empty_trash`, `purge_expired`) end in one private
   `_erase(ids)` in the service: a real `DELETE`, not another flag. There is no
-  `purged` column, no tombstone and no "deleted forever" row.
+  `purged` column, no tombstone and no "deleted forever" row. The `activity` table keeps
+  only the time a note was created or trashed and by which author type; it holds no title,
+  body or id, so nothing of the note's content outlives the purge.
 - `PRAGMA secure_delete=ON` is set on every connection in `db.py`, next to the other
   pragmas. SQLite then overwrites deleted row content with zeros instead of leaving it in
   free pages, so the text is not recoverable from the database file by reading it with a
@@ -283,6 +285,8 @@ Schema evolution:
   rewritten to the older version.
 - Migration 1 creates the table and indexes on `deleted_at` and `updated_at`. `search_text`
   has no index: substring search cannot use one, and the board is small.
+- Migration 2 creates the `activity` table (index on `at`) and backfills one `created` row
+  per existing note; see `2026-12-12-activity-graph-design.md`.
 - New fields get a migration. `extra` is for data that is genuinely optional or
   agent-specific; it is not a substitute for a column the GUI uses.
 
@@ -603,8 +607,8 @@ Test files:
   comparing normalized results and error text, including a version conflict; plus a
   structural test that both adapters call the service (spy/monkeypatch) and expose the
   same operation set.
-- `test_migrations.py`: fresh DB, version 1, idempotent re-run, failed migration rolls
-  back.
+- `test_migrations.py`: fresh DB, version 2, idempotent re-run, failed migration rolls
+  back, a version-1 database upgrades and backfills creations.
 - `test_db.py`: pragmas (including `secure_delete`), the checkpoint after a purge, and
   the health check.
 - `test_scripts.py`: the container script with fake `docker` and `git`: wildcard binds

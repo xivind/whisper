@@ -115,6 +115,10 @@ gone from the database file and its WAL. It does **not** reach backups, filesyst
 snapshots, or storage the hardware has not physically overwritten. A note that must never be
 recoverable at rest does not belong on this board.
 
+The board's activity graph reads a log of when each note was created or moved to the trash,
+and whether by a human or an agent. The log is never pruned, but it holds no title, body or
+id, so a purge still erases the note itself.
+
 ## Security
 
 Whisper has no authentication, no TLS and no rate limiting. The LAN is the trust boundary:
