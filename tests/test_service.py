@@ -381,3 +381,18 @@ def test_activity_holds_no_note_content(service, db):
     service.delete_note(note.id, actor="web", by="human")
     columns = [c.name for c in db.get_columns("activity")]
     assert columns == ["id", "at", "kind", "author_type"]
+
+
+def test_a_simultaneous_second_delete_records_nothing(service, monkeypatch):
+    # Two deletes that both read the note before either wrote: the second one's read is
+    # stale and still shows the note on the board.
+    note = service.create_note(NoteCreate(body="a", author_type="human"), actor="web")
+    stale = Note.get_by_id(note.id)
+    service.delete_note(note.id, actor="web", by="human")
+    resolve = Service._resolve
+    calls = iter([stale])
+    monkeypatch.setattr(Service, "_resolve",
+                        lambda self, ref: next(calls, None) or resolve(self, ref))
+    service.delete_note(note.id, actor="mcp:agent", by="agent")
+    today = _today(service)
+    assert (today.deleted_human, today.deleted_agent) == (1, 0)

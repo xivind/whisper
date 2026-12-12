@@ -183,8 +183,13 @@ class Service:
         if note.deleted_at is None:
             now = self._now()
             with database.atomic():
-                Note.update(deleted_at=now).where(Note.id == note.id).execute()
-                Activity.create(at=now, kind="deleted", author_type=AuthorType(by).value)
+                # Only the delete that actually moves the note logs it: a second delete
+                # that read the note before the first one wrote changes no row.
+                moved = Note.update(deleted_at=now).where(
+                    Note.id == note.id, Note.deleted_at.is_null(True)
+                ).execute()
+                if moved:
+                    Activity.create(at=now, kind="deleted", author_type=AuthorType(by).value)
             note = self._resolve(note.id)
         author = note.author_type
         if note.author_name:
