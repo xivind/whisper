@@ -435,3 +435,14 @@ def test_a_conflict_with_a_title_only_version_shows_no_empty_text(client, web_se
     response = client.post(f"/notes/{note.id}", data={"expected_version": "9", "title": "T",
                                                       "body": "draft", "color": "default"})
     assert "Latest version" in response.text and 'class="latest-body"' not in response.text
+
+
+def test_copy_text_is_offered_only_when_there_is_text(client, web_service):
+    note = make(web_service, title="T", body='say "hi"\n<b>')
+    html = client.get(f"/notes/{note.id}").text
+    assert "Copy text" in html
+    assert 'data-copy="say &#34;hi&#34;\n&lt;b&gt;"' in html
+    client.post(f"/notes/{note.id}/delete")
+    assert "Copy text" in client.get(f"/notes/{note.id}").text
+    empty = make(web_service, title="T", body="")
+    assert "Copy text" not in client.get(f"/notes/{empty.id}").text

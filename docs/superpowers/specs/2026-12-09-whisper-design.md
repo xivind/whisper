@@ -456,7 +456,8 @@ Interactions:
 - Every response aimed at the dialog sends `HX-Retarget: #dialogBody` with
   `HX-Reswap: innerHTML`, and every trigger inside the grid that targets the dialog sets
   `hx-swap="innerHTML"`, because the grid's `hx-swap="outerHTML"` is inherited.
-- A card's title opens the whole note read-only, with an Edit button for live notes. The
+- A card's title or text opens the whole note read-only, with a button that copies the text
+  and an Edit button for live notes. Links in the text and dragging to select do not. The
   title falls back to the first body line that has text.
 - Delete asks for confirmation, moves the note to the trash and shows a toast. Restore
   and permanent delete live on the trash page; "Empty trash" asks for confirmation.

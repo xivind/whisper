@@ -157,6 +157,12 @@ document.addEventListener("click", (event) => {
       () => showToast(copy.dataset.copied || "Copied.", "success"),
       () => showToast("Could not copy: select the text and copy it by hand.", "error"));
   }
+  // A card's text opens the note, as its title does; not a click on a link or the end of a
+  // drag that selected text.
+  const text = event.target.closest(".note-body");
+  if (text && !event.target.closest("a") && getSelection().isCollapsed) {
+    text.closest(".note-card").querySelector(".note-open").click();
+  }
   const close = event.target.closest("[data-close-dialog]");
   if (close) close.closest("dialog").close();
   if (event.target.closest("[data-close-toast]")) hideToast();
