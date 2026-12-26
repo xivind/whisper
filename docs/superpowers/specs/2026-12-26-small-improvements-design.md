@@ -50,14 +50,15 @@ is and how to connect an agent, and write down who does what in this repo.
 - It copies the body exactly as stored, without the title. Without a body there is no button.
 - It uses the existing copy code, which also works over plain http on the LAN.
 - The confirmation is visible. Today Bootstrap's own style hides every toast on the board;
-  that is fixed here, for all of them.
+  that is fixed here, for all of them. Over an open note the toast can be closed too, and on
+  a phone it sits at the top, clear of the dialog's buttons.
 
 ### README
 
 - A screenshot of the board near the top, made from a local run with invented notes: the
   repository is public. Stored in `docs/images/`.
 - A diagram near the top, as a hand-written SVG in `docs/images/how-it-works.svg`, modelled
-  on the one in the owner's `rapid-selector` README: boxes grouped by where they run, one
+  on the one in another of the owner's READMEs: boxes grouped by where they run, one
   colour per role, short labels, a title and description for screen readers, and a plain
   paragraph under it that says the same in words.
   - Left, "Home network": "You" (in a browser) and "Agents" (Claude Code, opencode).

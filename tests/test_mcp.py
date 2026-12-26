@@ -162,3 +162,9 @@ def test_a_title_only_note_and_clearing_the_text(service):
     note = tools(service).update_note(ref=note.id, expected_version=1, body="B")
     note = tools(service).update_note(ref=note.id, expected_version=2, body="")
     assert (note.title, note.body, note.version) == ("T", "", 3)
+
+
+def test_the_descriptions_tell_agents_the_title_or_body_rule(service):
+    described = {t.name: t.description for t in asyncio.run(build_mcp(service).list_tools())}
+    assert "A note needs a title or a body." in described["create_note"]
+    assert "An empty body clears the text" in described["update_note"]

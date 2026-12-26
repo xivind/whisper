@@ -365,3 +365,74 @@ def test_the_read_dialog_buttons_fit_a_small_phone(server, page, width):
     }""")
     assert len(boxes) == 3
     assert all(box["inside"] and box["lines"] == 1 for box in boxes), boxes
+
+
+def toast_open(page):
+    return page.evaluate("document.getElementById('messageToast').matches(':popover-open')")
+
+
+def test_the_toast_can_be_closed_over_an_open_dialog(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.click("[data-close-toast]")
+    assert not toast_open(page)
+    assert dialog_open(page)
+
+
+def test_a_toast_outlives_the_dialog_it_was_shown_over(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    page.click("dialog[open] .dlg-foot >> text=Close")
+    page.wait_for_timeout(300)
+    assert not dialog_open(page)
+    assert page.locator("#messageToast").is_visible()
+    page.click("[data-close-toast]")
+    assert not toast_open(page)
+
+
+def test_the_toast_leaves_the_dialog_buttons_free_on_a_phone(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha", body="\n".join(f"line {i}" for i in range(60)))
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    toast = page.locator("#messageToast").bounding_box()
+    foot = page.locator("dialog[open] .dlg-foot").bounding_box()
+    assert toast["y"] + toast["height"] <= foot["y"]
+
+
+def test_copying_without_a_clipboard_keeps_the_keyboard_focus(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    page.click(".note-open")
+    page.locator("dialog[open] button:has-text('Copy text')").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    assert page.evaluate("document.activeElement.matches('button[data-copy]')")
+
+
+def test_the_edit_dialog_can_clear_the_text(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    n = note(service, title="Alpha")
+    page.goto(base)
+    page.click('button[aria-label="Edit note"]')
+    page.fill("dialog[open] #edit-body", "")
+    page.click("dialog button[type=submit]")
+    page.wait_for_function("!document.getElementById('dialog').open")
+    assert service.get_note(n.id).body == ""

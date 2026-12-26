@@ -423,7 +423,8 @@ Web mechanics, following the configurator (which solved the same problems):
 - One toast element, `popover="manual"`, so it renders in the browser's top layer above
   an open dialog. Routes send `HX-Trigger: {"toast": {"message": ..., "kind": ...}}`;
   `app.js` shows it for 6 s with a progress bar, pauses on hover/focus, and has a close
-  button. No `z-index` race with the dialog.
+  button. No `z-index` race with the dialog. While the dialog is open the toast sits inside
+  it, because a modal makes everything outside it inert; on a phone it shows at the top.
 - Copy buttons carry `data-copy`. Over plain http on the LAN the Clipboard API is
   unavailable, so the fallback selects a temporary textarea placed next to the button
   (an open modal makes the rest of the page inert) and reports success or failure in a
