@@ -3,6 +3,10 @@
 Guidance for AI coding agents working in this repository. Read it fully before changing
 anything.
 
+Two roles appear below. **The builder** is the agent that implements a plan, task by task.
+**The reviewer** is a stronger model that designs and plans with the owner and reviews the
+result. If you were given a plan to implement, you are the builder.
+
 ## Whisper
 
 Whisper is a shared note board for one person and the agents they work with. Humans use a
@@ -13,7 +17,8 @@ Everything lives in one SQLite database in one container, reachable only on the 
 
 1. This file.
 2. `docs/superpowers/specs/2026-12-09-whisper-design.md`, the approved design.
-3. `docs/superpowers/plans/2026-12-09-whisper.md`, the implementation plan.
+3. `docs/superpowers/plans/2026-12-09-whisper.md`, the implementation plan. Later designs and
+   plans in the same folders add to these two, such as `2026-12-26-small-improvements`.
 4. `design/whisper/README.md`, `tokens.json`, `tokens.css` and the sketches, before any UI
    work.
 
@@ -90,6 +95,8 @@ tests/
   (`0123456789abcdefghjkmnpqrstvwxyz`). A lookup accepts a case-insensitive prefix of at least
   3 characters with an optional leading `#`. Zero matches is `NoteNotFound`; more than one is
   `AmbiguousId` listing the candidates and asking for more characters.
+- A note needs a title or a body. `NoteCreate` checks a new note; the service checks an update
+  against the note as it would be saved (`EmptyNote`).
 - `NoteUpdate.expected_version` is required. A mismatch raises `VersionConflict` carrying the
   current note. Callers read the note first and send the version they saw; there is no blind
   overwrite on either surface.
@@ -115,6 +122,7 @@ tests/
 - A route that answers into the dialog sends `HX-Retarget: #dialogBody` **and**
   `HX-Reswap: innerHTML` (`TO_DIALOG` in `web/routes.py`); a retarget alone keeps the
   form's `outerHTML` and destroys `#dialogBody`.
+- Bootstrap hides a `.toast` without its own `.show` class; `app.css` shows an open one.
 - Failed saves re-render the edit dialog with the human's draft; no error path may drop it.
 - The board poll sends a fingerprint (`fp`) and gets 204 while nothing changed, so focus and
   text selection survive. Anything new that the grid renders must be in the fingerprint.
@@ -165,8 +173,8 @@ Test files:
 
 - `test_ids.py`: alphabet, length, reference normalization, prefix resolution, ambiguous and
   invalid refs.
-- `test_schemas.py`: create/update defaults and validation, size limits, colour tokens,
-  `purge_at`, stable error messages.
+- `test_schemas.py`: create/update defaults and validation, title or text, size limits,
+  colour tokens, `purge_at`, stable error messages.
 - `test_settings.py`: defaults, overrides, missing `WHISPER_DB_PATH`, unknown time zone,
   allowed hosts.
 - `test_db.py`: pragmas including `secure_delete`, UTC datetime round-trip, health 200 and
@@ -174,15 +182,15 @@ Test files:
 - `test_migrations.py`: fresh database at version 2, idempotent re-run, a failing step rolls
   back, steps 1 and 2 independent of the live models, a version-1 database upgrades and
   backfills creations, a newer database refuses to start.
-- `test_service.py`: create, get, list filters/search/order, partial update, version
-  conflicts, delete/restore/purge, the 48-hour boundary, empty trash, logging without the
-  body, erasure from the database file and WAL, and the activity log (what counts, the
-  30-day window, days in the display time zone).
+- `test_service.py`: create, get, list filters/search/order, partial update, a note never
+  left empty, version conflicts, delete/restore/purge, the 48-hour boundary, empty trash,
+  logging without the body, erasure from the database file and WAL, and the activity log
+  (what counts, the 30-day window, days in the display time zone).
 - `test_web.py`: board, create, search, edit dialog, conflict with the draft kept, trash,
   restore, purge, empty trash, HTML escaping, URL linkification, the `Origin` and `Host`
   checks, dialog swap headers, drafts kept on every error, the poll's 204, search kept on
-  save, the view dialog, and the activity graph (shown, redrawn by the poll, not filtered
-  by search, absent from the trash).
+  save, title-only notes, the view dialog and its copy button, and the activity graph
+  (shown, redrawn by the poll, not filtered by search, absent from the trash).
 - `test_shell.py`: no internet assets, commit cache-busting, the dialog and toast shell, the
   page scripts' mechanics, and the time filters.
 - `test_mcp.py`: tool registration and descriptions, every tool's happy path, `ToolError`
@@ -196,14 +204,43 @@ Test files:
   blocked by an open write and leaves its changes out, and fails cleanly without a database.
 - `test_scripts.py`: `create-container-whisper.sh` refuses wildcard binds before any docker
   call, builds before replacing, and passes the allowed hosts (fake `docker` and `git`).
-- `test_browser.py`: Chromium against a live server; skipped without Playwright and Chromium.
-  Includes the author badge wrapping and the graph beside the title (desktop) or below it
-  (phone).
+- `test_browser.py`: Chromium against a live server; skipped without Playwright and
+  Chromium. Includes opening a note from its text (not from a link or a selection), the
+  copied text and its visible toast, the read dialog's buttons on a small phone, the author
+  badge wrapping and the graph beside the title (desktop) or below it (phone).
 
 Fixtures in `tests/conftest.py`: `settings` (temporary database path, commit and
 `testserver` as an allowed host), `clock`
 (fixed `FakeClock`), `db` (opened temporary database), `service`, `app` (built with
 `start_purge=False`), `client` (`TestClient`) and `web_service` (the app's service).
+
+## Who does what
+
+- **The owner** decides, approves designs and plans, checks the result on the real host,
+  merges and pushes.
+- **The reviewer** writes the design and the plan, reviews the build, and builds the front
+  end itself: templates, CSS, JavaScript and the routes that render them.
+- **The builder** builds everything below the front end from the plan.
+- **Small changes skip the handover.** The reviewer builds them whole when writing a plan
+  for the builder would cost more than the work. The owner still approves the design.
+- A plan says *what* and *how to check it*: exact names, signatures, texts and tests. The
+  builder writes *how*.
+- The reviewer commits documents on `main`. Code goes on a branch, whoever writes it.
+
+## How the builder works
+
+- Start the branch named in the plan from `main` as pushed. Never commit to `main`, never
+  push, never merge.
+- Follow the plan in order, test first, one commit per task. The full test run passes
+  before every commit.
+- Never delete, skip or weaken a test to make the run pass.
+- Exact texts are exact, character for character.
+- If the plan is unclear, contradicts itself or this file, or fails in a way it does not
+  cover: write it in the plan's progress log and stop. Do not work around it.
+- After each task, log what was done, the commit, the test result and any deviation, in at
+  most 15 lines.
+- HTML tests do not prove a screen. For a change the browser shows, log "Needs a browser
+  check:" and what to look at.
 
 ## Working rules
 
