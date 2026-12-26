@@ -40,7 +40,8 @@ is and how to connect an agent, and write down who does what in this repo.
 ### Click the text to open
 
 - Applies to cards on the board and in the trash.
-- A link in the text still opens the link. Selecting text does not open the note.
+- A link in the text still opens the link. Dragging to select text does not open the note; a
+  double-click does, because its first click opens it.
 - The title stays the keyboard and screen-reader way in; the text adds no second tab stop.
 
 ### Copy the text
@@ -48,6 +49,8 @@ is and how to connect an agent, and write down who does what in this repo.
 - The read dialog gets a "Copy text" button with the copy icon, also for notes in the trash.
 - It copies the body exactly as stored, without the title. Without a body there is no button.
 - It uses the existing copy code, which also works over plain http on the LAN.
+- The confirmation is visible. Today Bootstrap's own style hides every toast on the board;
+  that is fixed here, for all of them.
 
 ### README
 
@@ -126,7 +129,7 @@ types (Whisper has none; adding it is a separate decision), and a roadmap.
 
 - Tests cover the rule on create and update through both surfaces, with the same error text.
 - Browser tests cover: click on text opens, click on a link does not, selecting text does
-  not, and copy gives the exact body.
+  not, copy gives the exact body, and its confirmation is visible.
 - The original design spec, `CLAUDE.md` and the README match the new behaviour.
 - The owner has looked at the board on the host.
 
