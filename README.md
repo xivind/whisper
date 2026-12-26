@@ -85,7 +85,7 @@ Use your own address in place of `<LAN-IP>`; never commit a real LAN address or 
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `create_note` | `body`, `author_type`, `title?`, `author_name?`, `color?`, `extra?` | `NoteOut` |
+| `create_note` | `author_type`, `title?`, `body?`, `author_name?`, `color?`, `extra?` | `NoteOut` |
 | `get_note` | `ref` | `NoteOut` |
 | `list_notes` | `q?`, `color?`, `author_type?`, `trash?`, `limit?`, `offset?` | `list[NoteOut]` |
 | `update_note` | `ref`, `expected_version`, `title?`, `body?`, `color?`, `extra?` | `NoteOut` |
@@ -96,7 +96,8 @@ Use your own address in place of `<LAN-IP>`; never commit a real LAN address or 
 | `get_activity` | — | `list[ActivityDay]`: the last 30 days, oldest first |
 
 Read with `get_note` before `update_note`: `expected_version` is required and a stale value
-is refused. Ids may be shortened to a unique prefix of 3 or more characters, with an
+is refused. A note needs a title or a body; `body=""` in `update_note` clears the text. Ids
+may be shortened to a unique prefix of 3 or more characters, with an
 optional leading `#`.
 
 ## Ids, trash and permanent deletion

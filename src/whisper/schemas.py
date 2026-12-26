@@ -5,8 +5,9 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from whisper.errors import EmptyNote
 from whisper.models import Note
 
 MAX_TITLE = 200
@@ -38,12 +39,12 @@ def _blank_to_none(value: str | None) -> str | None:
     return stripped or None
 
 
-def _require_text(value: Any) -> Any:
+def _normalize_body(value: Any) -> Any:
     if isinstance(value, str):
         # Browsers submit textareas with CRLF; agents send LF. Store one form.
         value = value.replace("\r\n", "\n").replace("\r", "\n")
         if not value.strip():
-            raise ValueError("A note needs some text.")
+            return ""
     return value
 
 
@@ -54,8 +55,8 @@ def _check_extra_size(value: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 class NoteCreate(BaseModel):
-    body: str = Field(min_length=1, max_length=MAX_BODY)
     author_type: AuthorType
+    body: str = Field(default="", max_length=MAX_BODY)
     title: str | None = Field(default=None, max_length=MAX_TITLE)
     author_name: str | None = Field(default=None, max_length=MAX_AUTHOR_NAME)
     color: Color = Color.default
@@ -63,8 +64,8 @@ class NoteCreate(BaseModel):
 
     @field_validator("body", mode="before")
     @classmethod
-    def _body_has_text(cls, value: Any) -> Any:
-        return _require_text(value)
+    def _one_body_form(cls, value: Any) -> Any:
+        return _normalize_body(value)
 
     @field_validator("title", "author_name")
     @classmethod
@@ -76,6 +77,12 @@ class NoteCreate(BaseModel):
     def _extra_fits(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
         return _check_extra_size(value)
 
+    @model_validator(mode="after")
+    def _has_title_or_text(self) -> NoteCreate:
+        if not self.title and not self.body:
+            raise ValueError(EmptyNote.message)
+        return self
+
 
 class NoteUpdate(BaseModel):
     expected_version: int = Field(ge=1)
@@ -86,10 +93,8 @@ class NoteUpdate(BaseModel):
 
     @field_validator("body", mode="before")
     @classmethod
-    def _body_has_text(cls, value: Any) -> Any:
-        if value is None:
-            return None
-        return _require_text(value)
+    def _one_body_form(cls, value: Any) -> Any:
+        return _normalize_body(value)
 
     @field_validator("extra")
     @classmethod

@@ -23,8 +23,7 @@
     <div>
       <label class="label" for="edit-body">Note</label>
       {# The newline after the tag is required: HTML drops the first one inside a textarea. #}
-      <textarea class="field" id="edit-body" name="body" rows="8" maxlength="100000"
-                required>
+      <textarea class="field" id="edit-body" name="body" rows="8" maxlength="100000">
 {{ draft.body if draft else note.body }}</textarea>
     </div>
     <div class="swatch-group">
@@ -41,7 +40,7 @@
         </span>
       </div>
       <p class="latest-title">{{ latest|card_title }}</p>
-      <p class="latest-body">{{ latest.body }}</p>
+      {% if latest.body %}<p class="latest-body">{{ latest.body }}</p>{% endif %}
     </section>
     {% endif %}
   </div>

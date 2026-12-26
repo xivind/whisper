@@ -6,6 +6,7 @@ import pytest
 
 from whisper.errors import (
     AmbiguousId,
+    EmptyNote,
     InvalidId,
     NoteInTrash,
     NoteNotFound,
@@ -396,3 +397,32 @@ def test_a_simultaneous_second_delete_records_nothing(service, monkeypatch):
     service.delete_note(note.id, actor="mcp:agent", by="agent")
     today = _today(service)
     assert (today.deleted_human, today.deleted_agent) == (1, 0)
+
+
+def test_update_may_clear_one_of_title_and_text(service):
+    first = service.create_note(NoteCreate(title="T", body="B", author_type="human"), actor="web")
+    cleared = service.update_note(first.id, NoteUpdate(expected_version=1, body=""), actor="web")
+    assert (cleared.title, cleared.body, cleared.version) == ("T", "", 2)
+    second = service.create_note(NoteCreate(title="T", body="B", author_type="human"), actor="web")
+    cleared = service.update_note(second.id, NoteUpdate(expected_version=1, title=""), actor="web")
+    assert (cleared.title, cleared.body, cleared.version) == (None, "B", 2)
+
+
+@pytest.mark.parametrize(("stored", "change"), [
+    ({"title": "T"}, {"title": ""}),
+    ({"body": "B"}, {"body": ""}),
+    ({"title": "T", "body": "B"}, {"title": " ", "body": " "}),
+])
+def test_update_may_not_leave_a_note_empty(service, stored, change):
+    note = service.create_note(NoteCreate(author_type="human", **stored), actor="web")
+    with pytest.raises(EmptyNote):
+        service.update_note(note.id, NoteUpdate(expected_version=1, **change), actor="web")
+    assert service.get_note(note.id) == note
+
+
+def test_a_stale_version_is_reported_before_an_empty_note(service):
+    note = service.create_note(NoteCreate(title="T", body="B", author_type="human"), actor="web")
+    service.update_note(note.id, NoteUpdate(expected_version=1, body="B2"), actor="web")
+    with pytest.raises(VersionConflict):
+        service.update_note(note.id, NoteUpdate(expected_version=1, title="", body=""),
+                            actor="web")

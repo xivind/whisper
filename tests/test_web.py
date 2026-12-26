@@ -52,7 +52,7 @@ def test_create_returns_the_refreshed_board(client, web_service):
 def test_create_rejects_a_blank_body_inline(client):
     response = client.post("/notes", data={"body": "   ", "author_type": "human"})
     assert response.status_code == 422
-    assert "A note needs some text" in response.text
+    assert "A note needs a title or some text" in response.text
     assert "form" in response.text  # the composer is re-rendered, not a JSON body
 
 
@@ -406,3 +406,32 @@ def test_the_chart_ignores_the_search(client, web_service):
 
 def test_the_trash_page_has_no_chart(client):
     assert 'id="activity"' not in client.get("/trash").text
+
+
+def test_an_emptied_edit_keeps_the_dialog_usable(client, web_service):
+    note = make(web_service, title="T", body="B")
+    response = client.post(f"/notes/{note.id}", data={"expected_version": "1", "title": "",
+                                                      "body": "  ", "color": "blue"})
+    assert response.status_code == 422
+    assert "A note needs a title or some text." in response.text
+    assert f'hx-post="/notes/{note.id}"' in response.text
+    assert 'name="expected_version" value="1"' in response.text
+    assert "disabled" not in response.text
+    assert web_service.get_note(note.id) == note
+
+
+def test_a_title_only_note_has_no_empty_text_area(client, web_service):
+    note = make(web_service, title="Only a title", body="")
+    board = client.get("/").text
+    assert "Only a title" in board and 'class="note-body"' not in board
+    assert 'class="view-body"' not in client.get(f"/notes/{note.id}").text
+    client.post(f"/notes/{note.id}/delete")
+    trash = client.get("/trash").text
+    assert "Only a title" in trash and 'class="note-body"' not in trash
+
+
+def test_a_conflict_with_a_title_only_version_shows_no_empty_text(client, web_service):
+    note = make(web_service, title="Now only a title", body="")
+    response = client.post(f"/notes/{note.id}", data={"expected_version": "9", "title": "T",
+                                                      "body": "draft", "color": "default"})
+    assert "Latest version" in response.text and 'class="latest-body"' not in response.text

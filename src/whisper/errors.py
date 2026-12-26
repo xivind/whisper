@@ -20,6 +20,10 @@ class InvalidId(DomainError):
     )
 
 
+class EmptyNote(DomainError):
+    message = "A note needs a title or some text."
+
+
 class NoteNotFound(DomainError):
     message = "No note with that id."
 

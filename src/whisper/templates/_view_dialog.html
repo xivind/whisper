@@ -4,7 +4,7 @@
   <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
 </div>
 <div class="dlg-body">
-  <p class="view-body">{{ note.body|urlize }}</p>
+  {% if note.body %}<p class="view-body">{{ note.body|urlize }}</p>{% endif %}
   <div class="note-meta">
     <span class="badge-author">
       {{ icon("bot" if note.author_type.value == "agent" else "user", 14) }}

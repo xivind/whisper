@@ -261,3 +261,12 @@ def test_the_chart_moves_below_the_title_on_a_phone(server, page):
     b = boxes(page)
     assert b["chart"]["top"] >= b["title"]["bottom"]
     assert b["chart"]["right"] <= b["width"]
+
+
+def test_the_composer_accepts_only_a_title(server, page):
+    base, service = server
+    page.goto(base)
+    page.fill("#note-title", "Only a title")
+    page.click(".composer button[type=submit]")
+    page.wait_for_selector(".note-open >> text=Only a title")
+    assert service.list_notes()[0].body == ""

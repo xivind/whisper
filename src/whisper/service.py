@@ -10,6 +10,7 @@ from whisper.clock import Clock, utcnow
 from whisper.db import database
 from whisper.errors import (
     AmbiguousId,
+    EmptyNote,
     NoteInTrash,
     NoteNotFound,
     NoteNotInTrash,
@@ -115,6 +116,8 @@ class Service:
         if data.body is not None and data.body != note.body:
             body = data.body
             changes["body"] = body
+        if not title and not body:
+            raise EmptyNote()
         if data.color is not None and data.color.value != note.color:
             changes["color"] = data.color.value
         if data.extra is not None and (data.extra or None) != note.extra:
