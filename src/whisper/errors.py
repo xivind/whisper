@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from whisper.schemas import NoteOut
+    from whisper.schemas import WhisperOut
 
 
 class DomainError(Exception):
@@ -48,7 +48,7 @@ class NoteNotInTrash(DomainError):
 
 
 class VersionConflict(DomainError):
-    def __init__(self, current: NoteOut) -> None:
+    def __init__(self, current: WhisperOut) -> None:
         self.current = current
         self.message = (
             "This whisper changed since you read it. Read it again, then retry "

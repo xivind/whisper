@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from whisper.errors import AmbiguousId, NoteInTrash, NoteNotInTrash, NoteNotFound, VersionConflict
 from whisper.models import Note
-from whisper.schemas import AuthorType, Color, NoteCreate, NoteOut, NoteUpdate
+from whisper.schemas import AuthorType, Color, NoteCreate, NoteUpdate, WhisperOut
 
 from .conftest import FIXED_NOW
 
@@ -77,8 +77,8 @@ def test_colour_tokens_match_the_design_profile():
 
 
 def test_note_out_computes_purge_at():
-    assert NoteOut.from_model(make_note(), trash_hours=48).purge_at is None
-    trashed = NoteOut.from_model(make_note(deleted_at=FIXED_NOW), trash_hours=48)
+    assert WhisperOut.from_model(make_note(), trash_hours=48).purge_at is None
+    trashed = WhisperOut.from_model(make_note(deleted_at=FIXED_NOW), trash_hours=48)
     assert trashed.purge_at == FIXED_NOW + timedelta(hours=48)
     assert not hasattr(trashed, "search_text")
 
@@ -90,7 +90,7 @@ def test_error_messages_are_stable():
     ambiguous = str(AmbiguousId([("jd3a1b", "Groceries"), ("jd3c2d", "Plans")]))
     assert "jd3a1b (Groceries)" in ambiguous and "jd3c2d (Plans)" in ambiguous
     assert "more characters" in ambiguous
-    conflict = VersionConflict(NoteOut.from_model(make_note(), trash_hours=48))
+    conflict = VersionConflict(WhisperOut.from_model(make_note(), trash_hours=48))
     assert "changed since you read it" in str(conflict)
     assert conflict.current.id == "jd3k9x"
 

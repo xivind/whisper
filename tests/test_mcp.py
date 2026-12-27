@@ -30,14 +30,14 @@ def test_every_tool_is_registered_with_a_description(service):
 def test_author_type_is_required_and_enum_constrained(service):
     mcp = build_mcp(service)
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    schema = tools["create_note"].input_schema
+    schema = tools["create_whisper"].input_schema
     assert "author_type" in schema["required"]
     text = json.dumps(schema)
     assert '"human"' in text and '"agent"' in text
 
 
 def test_create_returns_a_note_out(service):
-    note = tools(service).create_note(body="hello", author_type="agent", author_name="claude-code",
+    note = tools(service).create_whisper(body="hello", author_type="agent", author_name="claude-code",
                                       title="T", color="yellow", extra={"k": 1})
     assert note.id and note.version == 1
     assert note.author_type.value == "agent" and note.color.value == "yellow"
@@ -47,59 +47,59 @@ def test_create_returns_a_note_out(service):
 
 def test_get_accepts_a_prefix(service):
     note = make(service, body="find me")
-    assert tools(service).get_note(note.id[:3]).body == "find me"
+    assert tools(service).get_whisper(note.id[:3]).body == "find me"
 
 
 def test_list_filters_and_search(service):
     make(service, body="BLÅ", color="green")
     make(service, body="other")
-    found = tools(service).list_notes(q="blå")
+    found = tools(service).list_whispers(q="blå")
     assert [n.body for n in found] == ["BLÅ"]
-    assert tools(service).list_notes(color="green")[0].body == "BLÅ"
+    assert tools(service).list_whispers(color="green")[0].body == "BLÅ"
 
 
 def test_update_requires_the_current_version(service):
     note = make(service, body="old")
-    updated = tools(service).update_note(ref=note.id, expected_version=1, body="new")
+    updated = tools(service).update_whisper(ref=note.id, expected_version=1, body="new")
     assert updated.body == "new" and updated.version == 2
     with pytest.raises(ToolError, match="changed since you read it"):
-        tools(service).update_note(ref=note.id, expected_version=1, body="blind")
+        tools(service).update_whisper(ref=note.id, expected_version=1, body="blind")
 
 
 def test_delete_restore_and_purge(service):
     note = make(service, body="temp")
-    trashed = tools(service).delete_note(ref=note.id)
+    trashed = tools(service).delete_whisper(ref=note.id)
     assert trashed.deleted_at is not None
-    assert tools(service).restore_note(ref=note.id).deleted_at is None
-    tools(service).delete_note(ref=note.id)
-    message = tools(service).purge_note(ref=note.id)
+    assert tools(service).restore_whisper(ref=note.id).deleted_at is None
+    tools(service).delete_whisper(ref=note.id)
+    message = tools(service).purge_whisper(ref=note.id)
     assert "deleted forever" in message
     with pytest.raises(ToolError, match="No whisper with that id."):
-        tools(service).get_note(note.id)
+        tools(service).get_whisper(note.id)
 
 
 def test_empty_trash_reports_the_count(service):
     first = make(service, body="a")
     second = make(service, body="b")
-    tools(service).delete_note(ref=first.id)
-    tools(service).delete_note(ref=second.id)
+    tools(service).delete_whisper(ref=first.id)
+    tools(service).delete_whisper(ref=second.id)
     assert "2 whispers" in tools(service).empty_trash()
     assert "0 whispers" in tools(service).empty_trash()
 
 
 def test_domain_errors_become_tool_errors(service):
     with pytest.raises(ToolError, match="No whisper with that id."):
-        tools(service).get_note("999999")
+        tools(service).get_whisper("999999")
     with pytest.raises(ToolError, match="An id is 3 to 6 characters"):
-        tools(service).get_note("zz")
+        tools(service).get_whisper("zz")
     with pytest.raises(ToolError, match="A whisper needs a title or some text"):
-        tools(service).create_note(body="   ", author_type="human")
+        tools(service).create_whisper(body="   ", author_type="human")
     with pytest.raises(ToolError, match="No whisper with that id."):
-        tools(service).delete_note("999999")
+        tools(service).delete_whisper("999999")
     with pytest.raises(ToolError, match="No whisper with that id."):
-        tools(service).restore_note("999999")
+        tools(service).restore_whisper("999999")
     with pytest.raises(ToolError, match="No whisper with that id."):
-        tools(service).purge_note("999999")
+        tools(service).purge_whisper("999999")
 
 
 def test_an_ambiguous_prefix_lists_the_candidates(service, monkeypatch):
@@ -108,7 +108,7 @@ def test_an_ambiguous_prefix_lists_the_candidates(service, monkeypatch):
     make(service, body="one")
     make(service, body="two", title="Plans")
     with pytest.raises(ToolError) as exc:
-        tools(service).get_note("jd3")
+        tools(service).get_whisper("jd3")
     assert "jd3aaa" in str(exc.value) and "jd3bbb (Plans)" in str(exc.value)
 
 
@@ -139,7 +139,7 @@ def test_the_mcp_endpoint_is_mounted(client):
 
 def test_get_activity_returns_30_days(service):
     note = make(service, author_type="agent")
-    tools(service).delete_note(ref=note.id)
+    tools(service).delete_whisper(ref=note.id)
     days = tools(service).get_activity()
     assert len(days) == 30
     assert (days[-1].created_agent, days[-1].deleted_agent) == (1, 1)
@@ -150,23 +150,26 @@ def test_get_activity_has_its_description(service):
     from whisper.mcp_server import TOOL_DESCRIPTIONS
 
     assert TOOL_DESCRIPTIONS["get_activity"] == (
-        "Notes created and deleted per day over the last 30 days, split into agents and humans.")
+        "Whispers created and deleted per day over the last 30 days, split into agents and humans.")
 
 
 def test_a_title_only_note_and_clearing_the_text(service):
     registered = asyncio.run(build_mcp(service).list_tools())
-    schema = next(t for t in registered if t.name == "create_note").input_schema
+    schema = next(t for t in registered if t.name == "create_whisper").input_schema
     assert "body" not in schema["required"]
-    note = tools(service).create_note(author_type="agent", title="T")
+    note = tools(service).create_whisper(author_type="agent", title="T")
     assert (note.title, note.body) == ("T", "")
-    note = tools(service).update_note(ref=note.id, expected_version=1, body="B")
-    note = tools(service).update_note(ref=note.id, expected_version=2, body="")
+    note = tools(service).update_whisper(ref=note.id, expected_version=1, body="B")
+    note = tools(service).update_whisper(ref=note.id, expected_version=2, body="")
     assert (note.title, note.body, note.version) == ("T", "", 3)
 
 
 def test_the_descriptions_tell_agents_the_title_or_body_rule(service):
     described = {t.name: t.description for t in asyncio.run(build_mcp(service).list_tools())}
-    assert "A note needs a title or a body." in described["create_note"]
-    for name in ("create_note", "list_notes"):
-        assert "called a whisper on the web page" in described[name]
-    assert "An empty body clears the text" in described["update_note"]
+    assert "A whisper needs a title or a body." in described["create_whisper"]
+    assert "An empty body clears the text" in described["update_whisper"]
+
+
+def test_agents_never_meet_the_word_note(service):
+    for tool in asyncio.run(build_mcp(service).list_tools()):
+        assert "note" not in json.dumps(tool.model_dump(), default=str).lower(), tool.name

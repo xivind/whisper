@@ -10,6 +10,10 @@ MCP tool names and fields, URLs, code and the database keep "note": renaming the
 break connected agents. The descriptions of `create_note` and `list_notes` say that a note is
 called a whisper on the web page.
 
+**Later the same day** the owner chose to rename the MCP tools as well, and `NoteOut` to
+`WhisperOut`, so agents see one word too. Agents fetch the tool names when they connect, so
+only sessions already open need a restart. Code, URLs and the database keep "note".
+
 ## Board
 
 - **Copy whisper** (was "Copy text") copies the title, an empty line and the text; or only the
