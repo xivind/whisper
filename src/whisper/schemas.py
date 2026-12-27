@@ -102,7 +102,7 @@ class NoteUpdate(BaseModel):
         return _check_extra_size(value)
 
 
-class NoteOut(BaseModel):
+class WhisperOut(BaseModel):
     id: str
     title: str | None
     body: str
@@ -117,7 +117,7 @@ class NoteOut(BaseModel):
     purge_at: datetime | None = None
 
     @classmethod
-    def from_model(cls, note: Note, *, trash_hours: int) -> NoteOut:
+    def from_model(cls, note: Note, *, trash_hours: int) -> WhisperOut:
         deleted_at = cast(datetime | None, note.deleted_at)
         purge_at = (
             None if deleted_at is None else deleted_at + timedelta(hours=trash_hours)
@@ -139,7 +139,7 @@ class NoteOut(BaseModel):
 
 
 class ActivityDay(BaseModel):
-    """One day of the activity graph: notes created and moved to the trash, by author."""
+    """One day of the activity graph: whispers created and moved to the trash, by author."""
 
     day: date
     created_agent: int = 0

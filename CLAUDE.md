@@ -70,7 +70,7 @@ src/whisper/
   db.py            DatabaseProxy, SQLite pragmas, UTCDateTime
   migrations.py    schema_migrations, SCHEMA_VERSION, frozen STEPS, playhouse.migrate
   models.py        Peewee Note and Activity models
-  schemas.py       NoteCreate, NoteUpdate, NoteOut, ActivityDay, enums
+  schemas.py       NoteCreate, NoteUpdate, WhisperOut, ActivityDay, enums
   errors.py        domain exceptions and shared messages
   ids.py           short id generation, prefix resolution helpers
   service.py       Service class; the only DB reader/writer; board/trash constants
@@ -118,9 +118,9 @@ tests/
 
 ## Naming
 
-What a person reads says "whisper": the page, its toasts and the error texts, which agents
-see too. MCP tool names and fields, URLs, code and the database say "note". Do not rename
-those: it would break connected agents.
+What a person or an agent sees says "whisper": the page, its toasts, the error texts, the MCP
+tools' names and descriptions, the result type `WhisperOut` and the README. URLs, code and the
+database say "note". Keep it that way: a tool `create_whisper` calls `Service.create_note`.
 
 ## Web mechanics that are easy to break
 

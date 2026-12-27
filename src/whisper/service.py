@@ -23,8 +23,8 @@ from whisper.schemas import (
     AuthorType,
     Color,
     NoteCreate,
-    NoteOut,
     NoteUpdate,
+    WhisperOut,
 )
 
 BOARD_LIMIT = 500
@@ -64,7 +64,7 @@ class Service:
             )
         return rows[0]
 
-    def create_note(self, data: NoteCreate, *, actor: str) -> NoteOut:
+    def create_note(self, data: NoteCreate, *, actor: str) -> WhisperOut:
         now = self._now()
         for _ in range(5):
             note_id = new_id()
@@ -93,18 +93,18 @@ class Service:
             self.log.info(
                 "create_note id=%s actor=%s author=%s", note.id, actor, author
             )
-            return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+            return WhisperOut.from_model(note, trash_hours=TRASH_HOURS)
         raise RuntimeError("could not allocate a note id")
 
-    def get_note(self, ref: str) -> NoteOut:
-        return NoteOut.from_model(self._resolve(ref), trash_hours=TRASH_HOURS)
+    def get_note(self, ref: str) -> WhisperOut:
+        return WhisperOut.from_model(self._resolve(ref), trash_hours=TRASH_HOURS)
 
-    def update_note(self, ref: str, data: NoteUpdate, *, actor: str) -> NoteOut:
+    def update_note(self, ref: str, data: NoteUpdate, *, actor: str) -> WhisperOut:
         note = self._resolve(ref)
         if note.deleted_at is not None:
             raise NoteInTrash()
         if data.expected_version != note.version:
-            raise VersionConflict(NoteOut.from_model(note, trash_hours=TRASH_HOURS))
+            raise VersionConflict(WhisperOut.from_model(note, trash_hours=TRASH_HOURS))
         title = note.title
         body = note.body
         # Only a value that differs from the stored one is a change, so a save that
@@ -123,7 +123,7 @@ class Service:
         if data.extra is not None and (data.extra or None) != note.extra:
             changes["extra"] = data.extra or None
         if not changes:
-            return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+            return WhisperOut.from_model(note, trash_hours=TRASH_HOURS)
         changes["updated_at"] = self._now()
         changes["version"] = note.version + 1
         changes["search_text"] = search_text(title, body)
@@ -140,13 +140,13 @@ class Service:
             current = self._resolve(note.id)
             if current.deleted_at is not None:
                 raise NoteInTrash()
-            raise VersionConflict(NoteOut.from_model(current, trash_hours=TRASH_HOURS))
+            raise VersionConflict(WhisperOut.from_model(current, trash_hours=TRASH_HOURS))
         note = self._resolve(note.id)
         author = note.author_type
         if note.author_name:
             author += f":{note.author_name}"
         self.log.info("update_note id=%s actor=%s author=%s", note.id, actor, author)
-        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+        return WhisperOut.from_model(note, trash_hours=TRASH_HOURS)
 
     def list_notes(
         self,
@@ -156,7 +156,7 @@ class Service:
         trash: bool = False,
         limit: int = 100,
         offset: int = 0,
-    ) -> list[NoteOut]:
+    ) -> list[WhisperOut]:
         now = self._now()
         query = Note.select()
         if trash:
@@ -178,10 +178,10 @@ class Service:
         offset = max(0, offset)
         query = query.limit(limit).offset(offset)
         return [
-            NoteOut.from_model(note, trash_hours=TRASH_HOURS) for note in query
+            WhisperOut.from_model(note, trash_hours=TRASH_HOURS) for note in query
         ]
 
-    def delete_note(self, ref: str, *, actor: str, by: AuthorType | str) -> NoteOut:
+    def delete_note(self, ref: str, *, actor: str, by: AuthorType | str) -> WhisperOut:
         note = self._resolve(ref)
         if note.deleted_at is None:
             now = self._now()
@@ -198,9 +198,9 @@ class Service:
         if note.author_name:
             author += f":{note.author_name}"
         self.log.info("delete_note id=%s actor=%s author=%s", note.id, actor, author)
-        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+        return WhisperOut.from_model(note, trash_hours=TRASH_HOURS)
 
-    def restore_note(self, ref: str, *, actor: str) -> NoteOut:
+    def restore_note(self, ref: str, *, actor: str) -> WhisperOut:
         note = self._resolve(ref)
         if note.deleted_at is not None:
             Note.update(deleted_at=None).where(Note.id == note.id).execute()
@@ -209,7 +209,7 @@ class Service:
         if note.author_name:
             author += f":{note.author_name}"
         self.log.info("restore_note id=%s actor=%s author=%s", note.id, actor, author)
-        return NoteOut.from_model(note, trash_hours=TRASH_HOURS)
+        return WhisperOut.from_model(note, trash_hours=TRASH_HOURS)
 
     def purge_note(self, ref: str, *, actor: str) -> None:
         note = self._resolve(ref)

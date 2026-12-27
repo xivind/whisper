@@ -15,13 +15,13 @@ def create_via_web(client, body="shared body", **data):
 def test_a_web_note_is_identical_through_mcp(client, web_service):
     create_via_web(client, body="from the web", title="Title")
     note = web_service.list_notes()[0]
-    read = Tools(web_service).get_note(note.id)
+    read = Tools(web_service).get_whisper(note.id)
     assert (read.title, read.body, read.author_type, read.color, read.version) == \
            (note.title, note.body, note.author_type, note.color, note.version)
 
 
 def test_an_mcp_note_is_identical_on_the_web(client, web_service):
-    note = Tools(web_service).create_note(body="from an agent", author_type="agent",
+    note = Tools(web_service).create_whisper(body="from an agent", author_type="agent",
                                           author_name="opencode")
     html = client.get("/").text
     assert "from an agent" in html and note.id in html
@@ -34,7 +34,7 @@ def test_both_surfaces_refuse_a_stale_update_without_overwriting(client, web_ser
                                                  "body": "draft", "color": "default"})
     assert web.status_code == 200
     with pytest.raises(ToolError) as exc:
-        Tools(web_service).update_note(ref=note.id, expected_version=1, body="blind")
+        Tools(web_service).update_whisper(ref=note.id, expected_version=1, body="blind")
     # Both surfaces refuse and neither overwrites. The web dialog uses its designed
     # warning (design line 428) and exposes the current version for a deliberate retry;
     # the tool returns the domain message. The wording differs by design, not by drift.
@@ -45,14 +45,14 @@ def test_both_surfaces_refuse_a_stale_update_without_overwriting(client, web_ser
 
 
 def test_delete_restore_and_purge_agree_across_surfaces(client, web_service):
-    note = Tools(web_service).create_note(body="cross", author_type="human")
+    note = Tools(web_service).create_whisper(body="cross", author_type="human")
     client.post(f"/notes/{note.id}/delete")
     assert "cross" in client.get("/trash").text
-    assert Tools(web_service).get_note(note.id).deleted_at is not None
+    assert Tools(web_service).get_whisper(note.id).deleted_at is not None
     client.post(f"/trash/{note.id}/restore")
-    assert Tools(web_service).get_note(note.id).deleted_at is None
+    assert Tools(web_service).get_whisper(note.id).deleted_at is None
     client.post(f"/notes/{note.id}/delete")
-    Tools(web_service).purge_note(ref=note.id)
+    Tools(web_service).purge_whisper(ref=note.id)
     assert client.get("/trash").status_code == 200
     assert note.id not in client.get("/trash").text
 
@@ -67,7 +67,7 @@ def test_both_adapters_call_the_same_service_object(client, web_service, monkeyp
 
     monkeypatch.setattr(web_service, "create_note", spy)
     client.post("/notes", data={"body": "web", "author_type": "human"})
-    Tools(web_service).create_note(body="mcp", author_type="agent")
+    Tools(web_service).create_whisper(body="mcp", author_type="agent")
     assert calls == ["web", "mcp:agent"]
 
 
@@ -81,7 +81,9 @@ def test_both_surfaces_expose_the_same_operation_set(app):
     public = {name for name in dir(Tools) if not name.startswith("_")}
     assert public == set(TOOL_NAMES)
     service_ops = {name for name in dir(Service) if not name.startswith("_")}
-    assert set(TOOL_NAMES) == service_ops - {"purge_expired", "count_trash"}
+    # Agents see "whisper" where the service says "note" (CLAUDE.md, Naming).
+    assert {name.replace("whisper", "note") for name in TOOL_NAMES} == \
+        service_ops - {"purge_expired", "count_trash"}
 
 
 def test_activity_is_the_same_on_both_surfaces(client, web_service):
@@ -89,8 +91,8 @@ def test_activity_is_the_same_on_both_surfaces(client, web_service):
     web_note = web_service.list_notes()[0]
     client.post(f"/notes/{web_note.id}/delete")
     tools = Tools(web_service)
-    agent_note = tools.create_note(body="from an agent", author_type="agent")
-    tools.delete_note(agent_note.id)
+    agent_note = tools.create_whisper(body="from an agent", author_type="agent")
+    tools.delete_whisper(agent_note.id)
     days = tools.get_activity()
     assert days == web_service.get_activity()
     today = days[-1]
@@ -103,15 +105,15 @@ def test_both_surfaces_refuse_an_empty_note_with_the_same_text(client, web_servi
     web = client.post("/notes", data={"title": " ", "body": " "})
     assert web.status_code == 422 and text in web.text
     with pytest.raises(ToolError) as exc:
-        Tools(web_service).create_note(author_type="agent", title=" ", body=" ")
+        Tools(web_service).create_whisper(author_type="agent", title=" ", body=" ")
     assert str(exc.value) == text
     assert web_service.list_notes() == []
 
-    note = Tools(web_service).create_note(author_type="agent", title="T")
+    note = Tools(web_service).create_whisper(author_type="agent", title="T")
     web = client.post(f"/notes/{note.id}", data={"expected_version": "1", "title": "",
                                                  "body": "", "color": "default"})
     assert web.status_code == 422 and text in web.text
     with pytest.raises(ToolError) as exc:
-        Tools(web_service).update_note(ref=note.id, expected_version=1, title="")
+        Tools(web_service).update_whisper(ref=note.id, expected_version=1, title="")
     assert str(exc.value) == text
     assert web_service.get_note(note.id) == note
