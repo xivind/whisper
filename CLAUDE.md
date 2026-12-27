@@ -18,7 +18,8 @@ Everything lives in one SQLite database in one container, reachable only on the 
 1. This file.
 2. `docs/superpowers/specs/2026-12-09-whisper-design.md`, the approved design.
 3. `docs/superpowers/plans/2026-12-09-whisper.md`, the implementation plan. Later designs and
-   plans in the same folders add to these two, such as `2026-12-26-small-improvements`.
+   plans in the same folders add to these two, such as `2026-12-26-small-improvements` and
+   `2026-12-27-board-polish`.
 4. `design/whisper/README.md`, `tokens.json`, `tokens.css` and the sketches, before any UI
    work.
 
@@ -79,7 +80,7 @@ src/whisper/
   backup.py        online SQLite backup to stdout: python -m whisper.backup
   web/
     routes.py      full pages, htmx fragments and POST actions
-    filters.py     ago, absolute time, purge countdown, card title
+    filters.py     ago, absolute time, purge countdown, text to copy
     activity.py    geometry of the activity graph (mirrored columns)
   templates/       base.html, board.html, trash.html, _board.html, _grid.html, _card.html,
                    _composer.html, _edit_dialog.html, _view_dialog.html, _trash_card.html,
@@ -115,6 +116,12 @@ tests/
   volume backups, filesystem or VM snapshots, or storage the hardware has not physically
   overwritten. A note that must never be recoverable at rest does not belong on this board.
 
+## Naming
+
+What a person reads says "whisper": the page, its toasts and the error texts, which agents
+see too. MCP tool names and fields, URLs, code and the database say "note". Do not rename
+those: it would break connected agents.
+
 ## Web mechanics that are easy to break
 
 - htmx attributes are inherited. `#boardRegion` has `hx-swap="outerHTML"`, so any trigger
@@ -143,7 +150,8 @@ that already exist.
 
 The profile is `design/whisper/README.md`, with `tokens.json` and `tokens.css` as the source
 of values. Light theme only; Inter; one accent; the note colours are the only colourful
-thing; sentence case; no emoji; Lucide icons; anything tappable is at least 44 px.
+thing; sentence case; no emoji; Lucide icons; anything tappable is at least 44 px,
+except the card icons under a mouse (32 px).
 
 ## Security
 
@@ -189,7 +197,8 @@ Test files:
 - `test_web.py`: board, create, search, edit dialog, conflict with the draft kept, trash,
   restore, purge, empty trash, HTML escaping, URL linkification, the `Origin` and `Host`
   checks, dialog swap headers, drafts kept on every error, the poll's 204, search kept on
-  save, title-only notes, the view dialog and its copy button, and the activity graph
+  save, title-only and untitled notes, links in a new tab, the word "whisper", the view
+  dialog, what the copy buttons hold, and the activity graph
   (shown, redrawn by the poll, not filtered by search, absent from the trash).
 - `test_shell.py`: no internet assets, commit cache-busting, the dialog and toast shell, the
   page scripts' mechanics, and the time filters.
@@ -206,7 +215,8 @@ Test files:
   call, builds before replacing, and passes the allowed hosts (fake `docker` and `git`).
 - `test_browser.py`: Chromium against a live server; skipped without Playwright and
   Chromium. Includes opening a note from its text (not from a link or a selection), the
-  copied text and its visible toast, the read dialog's buttons on a small phone, the author
+  copied text and its visible toast, the read dialog's buttons on a small phone, the card icons with
+  and without hover, opening an untitled note from the keyboard, the author
   badge wrapping and the graph beside the title (desktop) or below it (phone).
 
 Fixtures in `tests/conftest.py`: `settings` (temporary database path, commit and

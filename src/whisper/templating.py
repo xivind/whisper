@@ -4,14 +4,15 @@ from typing import Any, cast
 from fastapi.templating import Jinja2Templates
 from jinja2 import TemplateRuntimeError
 
-from whisper.web.filters import ago, card_title, purges_in, utc
+from whisper.web.filters import ago, copy_text, purges_in, utc
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 STATIC = Path(__file__).resolve().parent / "static"
 templates = Jinja2Templates(directory=TEMPLATES)
 templates.env.filters.update(
-    {"ago": ago, "utc": utc, "purges_in": purges_in, "card_title": card_title}
+    {"ago": ago, "utc": utc, "purges_in": purges_in, "copy_text": copy_text}
 )
+templates.env.policies["urlize.target"] = "_blank"  # links open in a new tab
 
 
 def _missing_icon(name: str) -> None:

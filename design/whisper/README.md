@@ -1,14 +1,15 @@
 # Whisper
 
 Whisper is a shared note board for one person and the agents they work with. Humans use a
-small, simple web page; agents use an MCP server; both see and change the same notes.
+small, simple web page; agents use an MCP server; both see and change the same notes. The
+page calls a note a whisper.
 The look is calm and tool-like: one blue accent, Inter, a light theme only, English UI, no
 emoji. The notes' colours are the only colourful thing on the page; everything around them
 stays quiet.
 
 ## Colour
 
-- `accent` is the only accent: the primary button ("Add note", "Save"), links, the focus
+- `accent` is the only accent: the primary button ("Add whisper", "Save"), links, the focus
   ring, the selected colour swatch and the progress fill. Text on it is `on-accent`.
 - The page is `surface-raised`; cards, the header and the dialog are `surface`. Text is
   `ink`, secondary text `ink-muted`.
@@ -58,17 +59,19 @@ region, so a refresh cannot wipe what the human is typing.
 ## Focus and targets
 
 Focus is a 2 px `accent` ring with a 2 px offset, on every control, link and card action.
-Anything tappable is at least 44 px in both directions; text fields are 44 px tall.
+Anything tappable is at least 44 px in both directions, except card actions under a mouse; text fields are 44 px tall.
 Icon-only buttons carry an accessible label. With a mouse, everything clickable shows the
-hand cursor and a hover state; touch screens get no hover state. Card actions (edit, delete)
-appear on hover and on keyboard focus, and are always visible on touch screens.
+hand cursor and a hover state; touch screens get no hover state. Card actions (copy, edit,
+delete) appear on hover and on keyboard focus, over the end of the card's first line, so a
+title gets the full width, and at 32 px so that they leave its middle free; on touch screens they are always visible, in their own space. A
+whisper without a title shows only its text; a button "Open whisper" appears on keyboard focus.
 
 ## Copy
 
-Sentence case everywhere: "Add note", "Delete forever", "Empty trash". Buttons say what they
+Sentence case everywhere: "Add whisper", "Delete forever", "Empty trash". Buttons say what they
 do, with a verb and its object when it is not obvious. Dates are relative ("2 hours ago")
 with the absolute time in the `title`. Ids are shown in `mono` with a copy button. The empty
-states are fixed: "No notes yet. Write one above, or connect an agent to `/mcp`." and "The
+states are fixed: "No whispers yet. Write one above, or connect an agent to `/mcp`." and "The
 trash is empty." No emoji.
 
 ## Deliberately absent

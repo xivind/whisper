@@ -1,14 +1,19 @@
 {% from "_icons.html" import icon %}
 <article class="note-card note-{{ note.color.value }} trash-card">
   <div class="note-head">
+    {% if note.title %}
     <h3 class="note-title"><button class="note-open" type="button" hx-get="/notes/{{ note.id }}"
-        hx-target="#dialogBody" hx-swap="innerHTML">{{ note|card_title }}</button></h3>
+        hx-target="#dialogBody" hx-swap="innerHTML">{{ note.title }}</button></h3>
+    {% else %}
+    <button class="note-open note-open--bare" type="button" hx-get="/notes/{{ note.id }}"
+            hx-target="#dialogBody" hx-swap="innerHTML">Open whisper</button>
+    {% endif %}
     <div class="note-actions">
       <form hx-post="/trash/{{ note.id }}/restore" hx-target="#trashRegion" hx-swap="outerHTML">
         <button class="btn" type="submit">{{ icon("rotate-ccw") }} Restore</button>
       </form>
       <form hx-post="/trash/{{ note.id }}/purge" hx-target="#trashRegion" hx-swap="outerHTML"
-            hx-confirm="Delete this note forever?" data-confirm-detail="This cannot be undone."
+            hx-confirm="Delete this whisper forever?" data-confirm-detail="This cannot be undone."
             data-confirm-button="Delete forever">
         <button class="btn btn-danger" type="submit">{{ icon("eraser") }} Delete forever</button>
       </form>

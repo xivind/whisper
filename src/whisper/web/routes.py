@@ -123,7 +123,7 @@ def create_note(request: Request, title: str = Form(""), body: str = Form(""),
         return grid(request, q, template="_board.html", error=validation_message(exc),
                     draft=draft, status_code=422)
     service.create_note(data, actor="web")
-    return grid(request, q, template="_board.html", headers=toast("Note added."))
+    return grid(request, q, template="_board.html", headers=toast("Whisper added."))
 
 
 @router.post("/notes/{ref}/delete", response_class=HTMLResponse)
@@ -134,7 +134,7 @@ def delete_note(request: Request, ref: str, q: str = Form("")):
         service.delete_note(ref, actor="web", by=AuthorType.human)
     except DomainError as exc:
         return grid(request, q, error=str(exc), status_code=STATUS[type(exc)])
-    return grid(request, q, headers=toast("Note moved to the trash."))
+    return grid(request, q, headers=toast("Whisper moved to the trash."))
 
 
 @router.get("/notes/{ref}", response_class=HTMLResponse)
@@ -177,7 +177,7 @@ def update_note(request: Request, ref: str, expected_version: str = Form(""),
         service.update_note(ref, data, actor="web")
     except VersionConflict as exc:
         return edit_dialog_again(request, note=exc.current, draft=draft, latest=exc.current,
-                                 warning=("This note changed while you were editing. "
+                                 warning=("This whisper changed while you were editing. "
                                           "The latest version is shown below."),
                                  status_code=200)
     except (NoteInTrash, EmptyNote) as exc:
@@ -187,7 +187,7 @@ def update_note(request: Request, ref: str, expected_version: str = Form(""),
         return edit_dialog_again(request, note=None, draft=draft, error=str(exc),
                                  status_code=STATUS[type(exc)])
     headers = {"HX-Trigger-After-Swap": json.dumps({"closeDialog": True}),
-               **toast("Note saved.")}
+               **toast("Whisper saved.")}
     return grid(request, q, headers=headers)
 
 
@@ -206,7 +206,7 @@ def restore_note(request: Request, ref: str):
         service.restore_note(ref, actor="web")
     except DomainError as exc:
         return trash_list(request, error=str(exc), status_code=STATUS[type(exc)])
-    return trash_list(request, message="Note restored.")
+    return trash_list(request, message="Whisper restored.")
 
 
 @router.post("/trash/{ref}/purge", response_class=HTMLResponse)
@@ -216,7 +216,7 @@ def purge_note(request: Request, ref: str):
         service.purge_note(ref, actor="web")
     except DomainError as exc:
         return trash_list(request, error=str(exc), status_code=STATUS[type(exc)])
-    return trash_list(request, message="Note deleted forever.")
+    return trash_list(request, message="Whisper deleted forever.")
 
 
 @router.post("/trash/empty", response_class=HTMLResponse)

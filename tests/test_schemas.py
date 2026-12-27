@@ -39,9 +39,9 @@ def test_a_blank_title_becomes_none():
 
 @pytest.mark.parametrize("body", ["", "   ", "\n\t "])
 def test_a_note_without_title_and_text_is_rejected(body):
-    with pytest.raises(ValidationError, match="A note needs a title or some text"):
+    with pytest.raises(ValidationError, match="A whisper needs a title or some text"):
         NoteCreate(body=body, author_type="human")
-    with pytest.raises(ValidationError, match="A note needs a title or some text"):
+    with pytest.raises(ValidationError, match="A whisper needs a title or some text"):
         NoteCreate(title="  ", body=body, author_type="human")
 
 
@@ -84,9 +84,9 @@ def test_note_out_computes_purge_at():
 
 
 def test_error_messages_are_stable():
-    assert str(NoteNotFound()) == "No note with that id."
-    assert str(NoteInTrash()) == "That note is in the trash. Restore it first."
-    assert str(NoteNotInTrash()) == "That note is not in the trash."
+    assert str(NoteNotFound()) == "No whisper with that id."
+    assert str(NoteInTrash()) == "That whisper is in the trash. Restore it first."
+    assert str(NoteNotInTrash()) == "That whisper is not in the trash."
     ambiguous = str(AmbiguousId([("jd3a1b", "Groceries"), ("jd3c2d", "Plans")]))
     assert "jd3a1b (Groceries)" in ambiguous and "jd3c2d (Plans)" in ambiguous
     assert "more characters" in ambiguous

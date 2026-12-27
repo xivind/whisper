@@ -38,7 +38,7 @@ def test_both_surfaces_refuse_a_stale_update_without_overwriting(client, web_ser
     # Both surfaces refuse and neither overwrites. The web dialog uses its designed
     # warning (design line 428) and exposes the current version for a deliberate retry;
     # the tool returns the domain message. The wording differs by design, not by drift.
-    assert "This note changed while you were editing" in web.text
+    assert "This whisper changed while you were editing" in web.text
     assert 'name="expected_version" value="2"' in web.text
     assert "changed since you read it" in str(exc.value)
     assert web_service.get_note(note.id).body == "v2"
@@ -99,7 +99,7 @@ def test_activity_is_the_same_on_both_surfaces(client, web_service):
 
 
 def test_both_surfaces_refuse_an_empty_note_with_the_same_text(client, web_service):
-    text = "A note needs a title or some text."
+    text = "A whisper needs a title or some text."
     web = client.post("/notes", data={"title": " ", "body": " "})
     assert web.status_code == 422 and text in web.text
     with pytest.raises(ToolError) as exc:

@@ -6,14 +6,14 @@
       hx-target="#boardRegion" hx-swap="outerHTML" hx-include="this">
   {{ icon("search", 18) }}
   <input class="field" id="search" name="q" type="search" value="{{ q }}"
-         aria-label="Search notes" placeholder="Search notes">
+         aria-label="Search whispers" placeholder="Search whispers">
 </form>
 {% endblock %}
 
 {% block content %}
 <div class="title-row">
   <div>
-    <h1 class="page-title">Notes</h1>
+    <h1 class="page-title">Whispers</h1>
     <p class="page-sub">One shared board for you and your agents.</p>
   </div>
   {% include "_activity.html" %}

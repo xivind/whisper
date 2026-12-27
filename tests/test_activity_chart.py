@@ -17,7 +17,7 @@ def test_empty_history_draws_no_bars():
     assert c.bars == []
     assert (c.created, c.deleted) == (0, 0)
     assert c.first_label == "11 Nov"
-    assert c.label == ("Notes created and deleted per day over the last 30 days: "
+    assert c.label == ("Whispers created and deleted per day over the last 30 days: "
                        "0 created, 0 deleted")
 
 

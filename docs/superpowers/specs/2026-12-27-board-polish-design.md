@@ -16,7 +16,8 @@ called a whisper on the web page.
   one there is. It is always offered, at the left end of the read dialog's buttons, and as an
   icon with edit and delete on the board's cards. The button by the id still copies the id.
 - **Card icons** lie over the end of the first line on hover or focus, so titles get the full
-  width. Where there is no hover they always show and keep their own space.
+  width. They are 32 px there: three of 44 px would cover the middle of a title, and a click
+  meant to open it would copy instead. Where there is no hover they always show and keep their own space.
 - **No title, no title:** a whisper without a title shows only its text, on cards, in the read
   dialog, in the trash and in the conflict view. A button "Open whisper", visible on keyboard
   focus, replaces the title as the way to open it without a mouse.
