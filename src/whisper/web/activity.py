@@ -90,6 +90,6 @@ def chart(days: list[ActivityDay]) -> Chart:
     deleted = sum(d.deleted_agent + d.deleted_human for d in days)
     return Chart(
         days=out, created=created, deleted=deleted, first_label=_label(days[0].day),
-        label=("Notes created and deleted per day over the last 30 days: "
+        label=("Whispers created and deleted per day over the last 30 days: "
                f"{created} created, {deleted} deleted"),
     )

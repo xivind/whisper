@@ -74,7 +74,7 @@ def test_delete_restore_and_purge(service):
     tools(service).delete_note(ref=note.id)
     message = tools(service).purge_note(ref=note.id)
     assert "deleted forever" in message
-    with pytest.raises(ToolError, match="No note with that id."):
+    with pytest.raises(ToolError, match="No whisper with that id."):
         tools(service).get_note(note.id)
 
 
@@ -83,22 +83,22 @@ def test_empty_trash_reports_the_count(service):
     second = make(service, body="b")
     tools(service).delete_note(ref=first.id)
     tools(service).delete_note(ref=second.id)
-    assert "2 notes" in tools(service).empty_trash()
-    assert "0 notes" in tools(service).empty_trash()
+    assert "2 whispers" in tools(service).empty_trash()
+    assert "0 whispers" in tools(service).empty_trash()
 
 
 def test_domain_errors_become_tool_errors(service):
-    with pytest.raises(ToolError, match="No note with that id."):
+    with pytest.raises(ToolError, match="No whisper with that id."):
         tools(service).get_note("999999")
     with pytest.raises(ToolError, match="An id is 3 to 6 characters"):
         tools(service).get_note("zz")
-    with pytest.raises(ToolError, match="A note needs a title or some text"):
+    with pytest.raises(ToolError, match="A whisper needs a title or some text"):
         tools(service).create_note(body="   ", author_type="human")
-    with pytest.raises(ToolError, match="No note with that id."):
+    with pytest.raises(ToolError, match="No whisper with that id."):
         tools(service).delete_note("999999")
-    with pytest.raises(ToolError, match="No note with that id."):
+    with pytest.raises(ToolError, match="No whisper with that id."):
         tools(service).restore_note("999999")
-    with pytest.raises(ToolError, match="No note with that id."):
+    with pytest.raises(ToolError, match="No whisper with that id."):
         tools(service).purge_note("999999")
 
 
@@ -167,4 +167,6 @@ def test_a_title_only_note_and_clearing_the_text(service):
 def test_the_descriptions_tell_agents_the_title_or_body_rule(service):
     described = {t.name: t.description for t in asyncio.run(build_mcp(service).list_tools())}
     assert "A note needs a title or a body." in described["create_note"]
+    for name in ("create_note", "list_notes"):
+        assert "called a whisper on the web page" in described[name]
     assert "An empty body clears the text" in described["update_note"]

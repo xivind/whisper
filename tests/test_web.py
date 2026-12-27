@@ -17,7 +17,7 @@ def make(service, **values: str):
 def test_the_empty_board_explains_itself(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert "No notes yet. Write one above, or connect an agent to" in response.text
+    assert "No whispers yet. Write one above, or connect an agent to" in response.text
     assert "/mcp" in response.text
 
 
@@ -52,7 +52,7 @@ def test_create_returns_the_refreshed_board(client, web_service):
 def test_create_rejects_a_blank_body_inline(client):
     response = client.post("/notes", data={"body": "   ", "author_type": "human"})
     assert response.status_code == 422
-    assert "A note needs a title or some text" in response.text
+    assert "A whisper needs a title or some text" in response.text
     assert "form" in response.text  # the composer is re-rendered, not a JSON body
 
 
@@ -123,7 +123,7 @@ def test_a_conflict_keeps_the_draft_and_shows_the_latest(client, web_service):
     response = client.post(f"/notes/{note.id}", data={
         "expected_version": "1", "title": "", "body": "my draft", "color": "default"})
     assert response.status_code == 200
-    assert "This note changed while you were editing" in response.text
+    assert "This whisper changed while you were editing" in response.text
     assert "my draft" in response.text and "agent change" in response.text
     assert 'name="expected_version" value="2"' in response.text
     again = client.post(f"/notes/{note.id}", data={
@@ -138,13 +138,13 @@ def test_editing_a_trashed_note_explains_the_trash(client, web_service):
     response = client.post(f"/notes/{note.id}", data={
         "expected_version": "1", "title": "", "body": "x", "color": "default"})
     assert response.status_code == 400
-    assert "That note is in the trash. Restore it first." in response.text
+    assert "That whisper is in the trash. Restore it first." in response.text
 
 
 def test_a_missing_note_is_404(client):
     response = client.get("/notes/999999/edit")
     assert response.status_code == 404
-    assert "No note with that id." in response.text
+    assert "No whisper with that id." in response.text
 
 
 def test_a_bad_ref_on_save_is_a_dialog_error(client):
@@ -210,14 +210,14 @@ def test_purge_deletes_forever(client, web_service):
 def test_restoring_an_unknown_note_reports_it_in_the_trash(client):
     response = client.post("/trash/999999/restore")
     assert response.status_code == 404
-    assert "No note with that id." in response.text
+    assert "No whisper with that id." in response.text
 
 
 def test_purging_a_live_note_reports_it_is_not_in_the_trash(client, web_service):
     note = make(web_service, body="still here")
     response = client.post(f"/trash/{note.id}/purge")
     assert response.status_code == 400
-    assert "That note is not in the trash." in response.text
+    assert "That whisper is not in the trash." in response.text
 
 
 def test_empty_trash_removes_everything(client, web_service):
@@ -288,14 +288,14 @@ def test_a_note_trashed_while_editing_keeps_the_draft(client, web_service):
     web_service.delete_note(note.id, actor="web", by="human")
     response = client.post(f"/notes/{note.id}", data={"expected_version": "1", "body": "my draft"})
     assert response.status_code == 400
-    assert "That note is in the trash. Restore it first." in response.text
+    assert "That whisper is in the trash. Restore it first." in response.text
     assert "my draft" in response.text and 'id="edit-body"' in response.text
 
 
 def test_a_note_purged_while_editing_keeps_the_draft(client, web_service):
     response = client.post("/notes/999999", data={"expected_version": "1", "body": "my draft"})
     assert response.status_code == 404
-    assert "No note with that id." in response.text
+    assert "No whisper with that id." in response.text
     assert "my draft" in response.text
     assert "hx-post" not in response.text  # nothing to save to; the text is there to copy
 
@@ -336,10 +336,47 @@ def test_a_leading_newline_survives_the_edit_dialog(client, web_service):
     assert re.search(r'<textarea[^>]*id="edit-body"[^>]*>\n\nsecond line</textarea>', html)
 
 
-def test_a_card_title_falls_back_to_the_first_line_with_text(client, web_service):
-    make(web_service, body="\n\n  Hello\nworld")
+def test_a_whisper_without_a_title_shows_only_its_text(client, web_service):
+    note = make(web_service, body="Hello\nworld")
+    opener = r'class="note-open note-open--bare"[^>]*>\s*Open whisper\s*</button>'
+    board = client.get("/").text
+    assert 'class="note-title"' not in board and re.search(opener, board)
+    view = client.get(f"/notes/{note.id}").text
+    assert re.search(r'<h2 class="visually-hidden" id="dialogTitle">Whisper</h2>', view)
+    conflict = client.post(f"/notes/{note.id}", data={"expected_version": "9", "title": "",
+                                                      "body": "draft", "color": "default"}).text
+    assert "Latest version" in conflict and 'class="latest-title"' not in conflict
+    client.post(f"/notes/{note.id}/delete")
+    trash = client.get("/trash").text
+    assert 'class="note-title"' not in trash and re.search(opener, trash)
+
+
+def test_links_open_in_a_new_tab(client, web_service):
+    note = make(web_service, body="see https://example.org/x")
+    link = '<a href="https://example.org/x" rel="noopener" target="_blank">'
+    assert link in client.get("/").text
+    assert link in client.get(f"/notes/{note.id}").text
+    client.post(f"/notes/{note.id}/delete")
+    assert link in client.get("/trash").text
+
+
+def test_the_composer_names_its_fields_without_visible_labels(client):
     html = client.get("/").text
-    assert re.search(r'class="note-open"[^>]*>\s*Hello\s*</button>', html)
+    assert "New whisper</h2>" in html and "Add whisper</button>" in html
+    assert '<label class="visually-hidden" for="note-title">Title</label>' in html
+    assert '<label class="visually-hidden" for="note-body">Text</label>' in html
+    assert 'placeholder="Write a whisper (for yourself or for the agents)"' in html
+
+
+def test_the_page_says_whisper_not_note(client, web_service):
+    note = make(web_service, title="T", body="b")
+    gone = make(web_service, title="G", body="b")
+    client.post(f"/notes/{gone.id}/delete")
+    for path in ("/", "/trash", f"/notes/{note.id}", f"/notes/{note.id}/edit", "/?q=none"):
+        html = client.get(path).text
+        words = " ".join(re.findall(r">([^<]+)<", html) + re.findall(
+            r'(?:aria-label|placeholder|title|hx-confirm|data-confirm-\w+)="([^"]*)"', html))
+        assert not re.search(r"\bnotes?\b", words, re.IGNORECASE), (path, words)
 
 
 def test_the_view_dialog_shows_the_whole_note(client, web_service):
@@ -413,7 +450,7 @@ def test_an_emptied_edit_keeps_the_dialog_usable(client, web_service):
     response = client.post(f"/notes/{note.id}", data={"expected_version": "1", "title": "",
                                                       "body": "  ", "color": "blue"})
     assert response.status_code == 422
-    assert "A note needs a title or some text." in response.text
+    assert "A whisper needs a title or some text." in response.text
     assert f'hx-post="/notes/{note.id}"' in response.text
     assert 'name="expected_version" value="1"' in response.text
     assert "disabled" not in response.text
@@ -437,12 +474,17 @@ def test_a_conflict_with_a_title_only_version_shows_no_empty_text(client, web_se
     assert "Latest version" in response.text and 'class="latest-body"' not in response.text
 
 
-def test_copy_text_is_offered_only_when_there_is_text(client, web_service):
-    note = make(web_service, title="T", body='say "hi"\n<b>')
-    html = client.get(f"/notes/{note.id}").text
-    assert "Copy text" in html
-    assert 'data-copy="say &#34;hi&#34;\n&lt;b&gt;"' in html
-    client.post(f"/notes/{note.id}/delete")
-    assert "Copy text" in client.get(f"/notes/{note.id}").text
-    empty = make(web_service, title="T", body="")
-    assert "Copy text" not in client.get(f"/notes/{empty.id}").text
+def test_copy_holds_the_title_and_the_text(client, web_service):
+    both = make(web_service, title="T", body='say "hi"\n<b>')
+    title = make(web_service, title="Only title", body="")
+    text = make(web_service, body="only text")
+    board = client.get("/").text
+    for note, copied in ((both, "T\n\nsay &#34;hi&#34;\n&lt;b&gt;"), (title, "Only title"),
+                         (text, "only text")):
+        attribute = f'data-copy="{copied}"'
+        assert attribute in board
+        view = client.get(f"/notes/{note.id}").text
+        assert attribute in view and "Copy whisper" in view
+    assert board.count('aria-label="Copy whisper"') == 3
+    client.post(f"/notes/{both.id}/delete")
+    assert "Copy whisper" in client.get(f"/notes/{both.id}").text

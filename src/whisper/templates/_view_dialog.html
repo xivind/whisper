@@ -1,6 +1,10 @@
 {% from "_icons.html" import icon %}
 <div class="dlg-head">
-  <h2 class="dlg-title" id="dialogTitle">{{ note|card_title }}</h2>
+  {% if note.title %}
+  <h2 class="dlg-title" id="dialogTitle">{{ note.title }}</h2>
+  {% else %}
+  <h2 class="visually-hidden" id="dialogTitle">Whisper</h2>
+  {% endif %}
   <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
 </div>
 <div class="dlg-body">
@@ -19,10 +23,8 @@
   </button>
 </div>
 <div class="dlg-foot">
-  {% if note.body %}
-  <button class="btn btn-quiet" type="button" data-copy="{{ note.body }}"
-          data-copied="Text copied.">{{ icon("copy", 18) }} Copy text</button>
-  {% endif %}
+  <button class="btn btn-quiet dlg-copy" type="button" data-copy="{{ note|copy_text }}"
+          data-copied="Whisper copied.">{{ icon("copy", 18) }} Copy whisper</button>
   <button class="btn btn-quiet" type="button" data-close-dialog>Close</button>
   {% if not note.deleted_at %}
   <button class="btn btn-primary" type="button" hx-get="/notes/{{ note.id }}/edit"

@@ -12,12 +12,12 @@ TOOL_NAMES = ("create_note", "get_note", "list_notes", "update_note",
               "delete_note", "restore_note", "purge_note", "empty_trash", "get_activity")
 
 TOOL_DESCRIPTIONS = {
-    "create_note": "Add a note to the shared board. author_type must be 'human' or 'agent'. "
+    "create_note": "Add a note, called a whisper on the web page, to the shared board. author_type must be 'human' or 'agent'. "
                    "A note needs a title or a body. "
                    "The id is 6 characters; delete moves a note to a 48-hour trash.",
     "get_note": "Read one note by its id or a unique prefix of 3+ characters. "
                 "Read before updating: update_note needs the current version.",
-    "list_notes": "List notes on the shared board, newest updated first. Search q matches "
+    "list_notes": "List notes, each called a whisper on the web page, on the shared board, newest updated first. Search q matches "
                   "title and body case-insensitively. Set trash=true to list the trash.",
     "update_note": "Change a note's title, body, color or extra. expected_version is required "
                    "and must come from get_note; a stale version is refused, never overwritten. "
@@ -93,14 +93,14 @@ class Tools:
         try:
             note = self.service.get_note(ref)
             self.service.purge_note(note.id, actor="mcp:agent")
-            return f"Note {note.id} deleted forever."
+            return f"Whisper {note.id} deleted forever."
         except (DomainError, ValidationError) as exc:
             raise ToolError(_message(exc)) from exc
 
     def empty_trash(self) -> str:
         try:
             count = self.service.empty_trash(actor="mcp:agent")
-            return f"{count} {'note' if count == 1 else 'notes'} deleted forever."
+            return f"{count} {'whisper' if count == 1 else 'whispers'} deleted forever."
         except (DomainError, ValidationError) as exc:
             raise ToolError(_message(exc)) from exc
 

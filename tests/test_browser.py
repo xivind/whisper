@@ -81,7 +81,7 @@ def test_edit_survives_a_conflict_and_works_again(server, page):
     base, service = server
     n = note(service, title="Alpha")
     page.goto(base)
-    page.click('button[aria-label="Edit note"]')
+    page.click('button[aria-label="Edit whisper"]')
     page.wait_for_selector("dialog[open] #edit-body")
     page.fill("#edit-body", "human draft")
     service.update_note(n.id, NoteUpdate(expected_version=1, body="agent change"),
@@ -94,7 +94,7 @@ def test_edit_survives_a_conflict_and_works_again(server, page):
     page.click("dialog button[type=submit]")  # the deliberate overwrite
     page.wait_for_function("!document.getElementById('dialog').open")
     assert service.get_note(n.id).body == "human draft"
-    page.click('button[aria-label="Edit note"]')
+    page.click('button[aria-label="Edit whisper"]')
     page.wait_for_selector("dialog[open] #edit-body")
     assert page.input_value("#edit-body") == "human draft"
 
@@ -137,7 +137,7 @@ def test_a_save_during_a_search_keeps_the_filter(server, page):
     page.goto(base)
     page.fill("#search", "beta")
     page.wait_for_function("document.querySelectorAll('.note-card').length === 1")
-    page.click('button[aria-label="Edit note"]')
+    page.click('button[aria-label="Edit whisper"]')
     page.wait_for_selector("dialog[open] #edit-body")
     page.fill("#edit-body", "beta edited")
     page.click("dialog button[type=submit]")
@@ -150,7 +150,7 @@ def test_delete_restore_and_the_trash_controls(server, page):
     base, service = server
     note(service, body="to the trash")
     page.goto(base)
-    page.click('button[aria-label="Delete note"]')
+    page.click('button[aria-label="Delete whisper"]')
     page.click("#confirmDialog[open] #confirmButton")
     page.wait_for_function("document.getElementById('trashCount').textContent.trim() === '1'")
     page.goto(base + "/trash")
@@ -165,13 +165,13 @@ def test_delete_asks_in_the_page_dialog_and_cancel_keeps_the_note(server, page):
     base, service = server
     n = note(service, body="keep me")
     page.goto(base)
-    page.click('button[aria-label="Delete note"]')
+    page.click('button[aria-label="Delete whisper"]')
     page.wait_for_selector("#confirmDialog[open]")
-    assert page.inner_text("#confirmTitle") == "Move this note to the trash?"
+    assert page.inner_text("#confirmTitle") == "Move this whisper to the trash?"
     assert page.inner_text("#confirmButton").strip() == "Move to trash"
     page.click("#confirmDialog >> text=Cancel")
     assert not page.evaluate("document.getElementById('confirmDialog').open")
-    page.click('button[aria-label="Delete note"]')
+    page.click('button[aria-label="Delete whisper"]')
     page.wait_for_selector("#confirmDialog[open]")
     page.keyboard.press("Escape")
     assert not page.evaluate("document.getElementById('confirmDialog').open")
@@ -292,16 +292,16 @@ def test_clicking_the_text_opens_the_note(server, page):
     page.wait_for_selector("dialog[open] .view-body")
 
 
-def test_a_link_in_the_text_does_not_open_the_note(server, page):
+def test_a_link_in_the_text_opens_a_new_tab_and_not_the_note(server, page):
     base, service = server
     n = note(service, body=f"{base}/health")
     page.goto(base)
-    # 204 keeps the browser on the board, so an opened dialog would show.
-    page.route("**/health", lambda route: route.fulfill(status=204))
     paths = note_requests(page)
-    page.click(".note-body a")
+    with page.expect_popup() as popup:
+        page.click(".note-body a")
+    assert popup.value.url == f"{base}/health"
     page.wait_for_timeout(500)
-    assert "/health" in paths
+    assert page.url.rstrip("/") == base
     assert f"/notes/{n.id}" not in paths
     assert not dialog_open(page)
 
@@ -340,9 +340,9 @@ def test_copy_text_copies_the_exact_text(server, page, clipboard):
     if clipboard == "fallback":  # plain http on the LAN has no navigator.clipboard
         page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
     page.click(".note-open")
-    page.click("dialog[open] >> text=Copy text")
-    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
-    assert page.evaluate("window.readBack()") == body
+    page.click("dialog[open] >> text=Copy whisper")
+    page.wait_for_selector("#messageToast >> text=Whisper copied.", state="visible")
+    assert page.evaluate("window.readBack()") == "Alpha\n\n" + body
 
 
 @pytest.mark.parametrize("width", [360, 320])
@@ -352,7 +352,7 @@ def test_the_read_dialog_buttons_fit_a_small_phone(server, page, width):
     page.set_viewport_size({"width": width, "height": 700})
     page.goto(base)
     page.click(".note-open")
-    page.wait_for_selector("dialog[open] >> text=Copy text")
+    page.wait_for_selector("dialog[open] >> text=Copy whisper")
     boxes = page.evaluate("""() => {
         const outer = document.getElementById("dialog").getBoundingClientRect();
         return [...document.querySelectorAll("#dialogBody .dlg-foot .btn")].map((b) => {
@@ -377,7 +377,7 @@ def test_the_toast_can_be_closed_over_an_open_dialog(server, page):
     note(service, title="Alpha")
     page.goto(base)
     page.click(".note-open")
-    page.click("dialog[open] >> text=Copy text")
+    page.click("dialog[open] >> text=Copy whisper")
     page.click("[data-close-toast]")
     assert not toast_open(page)
     assert dialog_open(page)
@@ -389,8 +389,8 @@ def test_a_toast_outlives_the_dialog_it_was_shown_over(server, page):
     note(service, title="Alpha")
     page.goto(base)
     page.click(".note-open")
-    page.click("dialog[open] >> text=Copy text")
-    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    page.click("dialog[open] >> text=Copy whisper")
+    page.wait_for_selector("#messageToast >> text=Whisper copied.", state="visible")
     page.click("dialog[open] .dlg-foot >> text=Close")
     page.wait_for_timeout(300)
     assert not dialog_open(page)
@@ -406,8 +406,8 @@ def test_the_toast_leaves_the_dialog_buttons_free_on_a_phone(server, page):
     page.set_viewport_size({"width": 375, "height": 667})
     page.goto(base)
     page.click(".note-open")
-    page.click("dialog[open] >> text=Copy text")
-    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    page.click("dialog[open] >> text=Copy whisper")
+    page.wait_for_selector("#messageToast >> text=Whisper copied.", state="visible")
     toast = page.locator("#messageToast").bounding_box()
     foot = page.locator("dialog[open] .dlg-foot").bounding_box()
     assert toast["y"] + toast["height"] <= foot["y"]
@@ -420,9 +420,9 @@ def test_copying_without_a_clipboard_keeps_the_keyboard_focus(server, page):
     page.goto(base)
     page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
     page.click(".note-open")
-    page.locator("dialog[open] button:has-text('Copy text')").focus()
+    page.locator("dialog[open] button:has-text('Copy whisper')").focus()
     page.keyboard.press("Enter")
-    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    page.wait_for_selector("#messageToast >> text=Whisper copied.", state="visible")
     assert page.evaluate("document.activeElement.matches('button[data-copy]')")
 
 
@@ -431,8 +431,99 @@ def test_the_edit_dialog_can_clear_the_text(server, page):
     page.set_default_timeout(5000)
     n = note(service, title="Alpha")
     page.goto(base)
-    page.click('button[aria-label="Edit note"]')
+    page.click('button[aria-label="Edit whisper"]')
     page.fill("dialog[open] #edit-body", "")
     page.click("dialog button[type=submit]")
     page.wait_for_function("!document.getElementById('dialog').open")
     assert service.get_note(n.id).body == ""
+
+
+def test_the_card_icons_leave_the_title_the_full_width(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    title, card = (page.locator(s).bounding_box() for s in (".note-title", ".note-card"))
+    assert title["width"] >= card["width"] - 36
+    icons = page.locator(".note-actions").bounding_box()
+    assert icons["x"] > title["x"] + title["width"] / 2 + 10  # its middle opens the note
+    assert icons["y"] + icons["height"] <= title["y"] + 22 + 1  # only its first line is covered
+    page.hover(".note-card")
+    page.click('button[aria-label="Copy whisper"]')
+    page.wait_for_selector("#messageToast >> text=Whisper copied.", state="visible")
+    assert not dialog_open(page)
+
+
+def test_the_card_icons_keep_their_own_space_on_a_touch_screen(server, page):
+    base, service = server
+    note(service, title="A long title that needs more than one line on a phone")
+    note(service, body="No title, only a text that is wide enough to reach the icons")
+    touch = page.context.browser.new_context(
+        viewport={"width": 360, "height": 700}, has_touch=True, is_mobile=True)
+    tab = touch.new_page()
+    tab.goto(base)
+    assert tab.evaluate("matchMedia('(hover: none)').matches")
+    overlaps = tab.evaluate("""() => [...document.querySelectorAll(".note-card")].map((card) => {
+        const icons = card.querySelector(".note-actions").getBoundingClientRect();
+        const first = card.querySelector(".note-title") || card.querySelector(".note-body");
+        const r = first.getBoundingClientRect();
+        return r.right > icons.left && r.top < icons.bottom - 1;
+    })""")
+    ends = tab.evaluate("""() => [...document.querySelectorAll(".note-card")].map((card) =>
+        card.getBoundingClientRect().right
+        - card.querySelector(".note-actions").getBoundingClientRect().right)""")
+    touch.close()
+    assert overlaps == [False, False]
+    assert all(0 <= gap < 17 for gap in ends), ends
+
+
+def test_the_keyboard_opens_a_whisper_without_a_title(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, body="only text")
+    page.goto(base)
+    opener = page.locator(".note-open")
+    assert opener.bounding_box()["width"] <= 1
+    page.locator("input[name=color]:checked").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.matches('.note-open')")
+    assert opener.bounding_box()["height"] >= 44
+    page.keyboard.press("Enter")
+    page.wait_for_selector("dialog[open] .view-body")
+
+
+def test_copy_whisper_is_at_the_left_end_of_the_dialog(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.click(".note-title")
+    page.wait_for_selector("dialog[open] >> text=Copy whisper")
+    foot, copy, close = (page.locator(f"dialog[open] .dlg-foot{s}").bounding_box()
+                         for s in ("", " [data-copy]", " [data-close-dialog]"))
+    assert copy["x"] - foot["x"] <= 25
+    assert close["x"] - (copy["x"] + copy["width"]) > 60
+
+
+def test_a_two_line_title_keeps_clear_of_the_edge_and_the_text(server, page):
+    base, service = server
+    note(service, title="Question about the recipe app and the garden planner")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(base)
+    card, title, text = page.evaluate("""() => {
+        const words = document.createRange();
+        words.selectNodeContents(document.querySelector(".note-open"));
+        return [document.querySelector(".note-card"), words, document.querySelector(".note-body")]
+            .map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; });
+    }""")
+    assert title[1] - title[0] > 30  # two lines
+    assert title[0] - card[0] >= 14 and text[0] - title[1] >= 6
+
+
+def test_the_trash_buttons_stay_at_the_right_without_a_title(server, page):
+    base, service = server
+    service.delete_note(note(service).id, actor="mcp:agent", by="agent")
+    page.goto(base + "/trash")
+    card, buttons = (page.locator(s).bounding_box() for s in (".note-card", ".note-actions"))
+    assert card["x"] + card["width"] - (buttons["x"] + buttons["width"]) < 20

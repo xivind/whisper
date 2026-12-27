@@ -3,7 +3,7 @@
 {# note is None when the note no longer exists: the draft stays visible to copy. #}
 <form{% if note %} hx-post="/notes/{{ note.id }}" hx-target="#boardRegion" hx-swap="outerHTML" hx-include="#search"{% endif %}>
   <div class="dlg-head">
-    <h2 class="dlg-title" id="dialogTitle">Edit note</h2>
+    <h2 class="dlg-title" id="dialogTitle">Edit whisper</h2>
     <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
   </div>
   <div class="dlg-body">
@@ -21,7 +21,7 @@
              value="{{ draft.title if draft else (note.title or '') }}">
     </div>
     <div>
-      <label class="label" for="edit-body">Note</label>
+      <label class="label" for="edit-body">Text</label>
       {# The newline after the tag is required: HTML drops the first one inside a textarea. #}
       <textarea class="field" id="edit-body" name="body" rows="8" maxlength="100000">
 {{ draft.body if draft else note.body }}</textarea>
@@ -39,7 +39,7 @@
           {{ latest.author_type.value|capitalize }}{% if latest.author_name %} · {{ latest.author_name }}{% endif %}
         </span>
       </div>
-      <p class="latest-title">{{ latest|card_title }}</p>
+      {% if latest.title %}<p class="latest-title">{{ latest.title }}</p>{% endif %}
       {% if latest.body %}<p class="latest-body">{{ latest.body }}</p>{% endif %}
     </section>
     {% endif %}

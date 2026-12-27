@@ -6,7 +6,7 @@
   {% if error is defined %}{% include "_error.html" %}{% endif %}
   {% set count = notes|length %}
   {% if count %}
-    <p class="field-note">{{ count }} note{{ "" if count == 1 else "s" }}</p>
+    <p class="field-note">{{ count }} whisper{{ "" if count == 1 else "s" }}</p>
     <div class="note-grid">
       {% for note in notes %}{% include "_card.html" %}{% endfor %}
     </div>
@@ -18,7 +18,7 @@
   {% else %}
     <div class="empty-state">
       {{ icon("inbox", 32) }}
-      <p>No notes yet. Write one above, or connect an agent to <code>/mcp</code>.</p>
+      <p>No whispers yet. Write one above, or connect an agent to <code>/mcp</code>.</p>
     </div>
   {% endif %}
   {% if oob_trash_count is defined %}<span id="trashCount" hx-swap-oob="true">{{ oob_trash_count }}</span>

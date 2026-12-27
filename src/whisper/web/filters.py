@@ -41,8 +41,6 @@ def utc(then: datetime | None, tz: str = "UTC") -> str:
     return then.astimezone(ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M %Z")
 
 
-def card_title(note) -> str:
-    """The title, or else the first line of the body that has text."""
-    if note.title:
-        return note.title
-    return next((line.strip() for line in note.body.splitlines() if line.strip()), "")
+def copy_text(note) -> str:
+    """What "Copy whisper" copies: the title, an empty line and the text, or the one there is."""
+    return "\n\n".join(part for part in (note.title, note.body) if part)

@@ -220,6 +220,7 @@ textarea.field { resize: vertical; min-height: 88px; }
 /* Composer */
 .composer { margin-top: var(--space-6); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); }
 .composer .row { row-gap: var(--space-3); }
+.composer .col-12 { padding-top: 18px; } /* air, where a visible label would be */
 .composer-foot {
   display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3);
@@ -266,6 +267,7 @@ textarea.field { resize: vertical; min-height: 88px; }
 @media (min-width: 992px) { .note-grid { columns: 3; } }
 @media (min-width: 1280px) { .note-grid { columns: 4; } }
 .note-card {
+  position: relative;
   display: flex; flex-direction: column; gap: var(--space-2);
   break-inside: avoid; margin: 0 0 var(--space-3);
   padding: var(--space-4);
@@ -288,16 +290,30 @@ textarea.field { resize: vertical; min-height: 88px; }
 .note-title { font-size: 16px; line-height: 22px; font-weight: 600; flex: 1; min-width: 0; }
 /* The title opens the whole note; it reads as a heading, and stays 44 px tall to tap. */
 .note-open {
-  display: flex; align-items: center; width: 100%; min-height: 44px; margin: -11px 0;
-  padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  display: block; width: 100%; min-height: 44px; margin: -11px 0;
+  padding: 11px 0; border: 0; background: none; color: inherit; font: inherit;
   text-align: left; cursor: pointer; overflow-wrap: anywhere;
 }
-.note-open:hover { text-decoration: underline; }
+/* Without a title: out of sight until the keyboard reaches it. */
+.note-open--bare { position: absolute; top: 0; left: 0; width: auto; margin: 0; padding: 11px var(--space-4); background: inherit; border-radius: var(--radius-lg); font-weight: 600; }
+.note-open--bare:not(:focus-visible) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .note-actions { display: flex; margin-left: auto; margin: -8px -8px 0 0; opacity: 0; transition: opacity 0.12s; }
 .note-card:hover .note-actions,
 .note-card:focus-within .note-actions,
 .note-card.show-actions .note-actions { opacity: 1; }
 @media (hover: none) { .note-actions { opacity: 1; } }
+.note-head .note-open--bare + .note-actions { margin-left: auto; }
+/* With a mouse the board's icons lie over the end of the first line, so text gets the full width. */
+@media (hover: hover) {
+  .note-card:not(.trash-card) .note-head { background: inherit; }
+  .note-card:not(.trash-card) .note-head:has(.note-open--bare) { display: contents; }
+  .note-card:not(.trash-card) .note-actions {
+    position: absolute; top: 6px; right: 6px; margin: 0;
+    background: inherit; border-radius: var(--radius-sm);
+  }
+  /* Smaller than the 44 px for touch: three of those would cover the middle of the title. */
+  .note-card:not(.trash-card) .note-actions .icon-btn { width: 32px; height: 32px; min-width: 0; min-height: 0; }
+}
 .note-actions .icon-btn { color: var(--note-muted); }
 .note-actions .icon-btn:hover { background: var(--surface); color: var(--ink); }
 .note-body {
@@ -380,6 +396,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); 
   border-top: 1px solid var(--line);
 }
 .dlg-foot .btn { white-space: nowrap; }
+.dlg-foot .dlg-copy { margin-right: auto; }
 
 .confirm-dialog { width: min(440px, calc(100vw - 32px)); }
 .confirm-dialog #confirmDetail:empty { display: none; }

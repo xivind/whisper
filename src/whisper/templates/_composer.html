@@ -1,18 +1,18 @@
 {% from "_colors.html" import swatches %}
 {% from "_icons.html" import icon %}
 <section class="composer" aria-labelledby="composer-title">
-  <h2 class="card-title" id="composer-title">New note</h2>
+  <h2 class="card-title" id="composer-title">New whisper</h2>
   <form hx-post="/notes" hx-target="#board" hx-swap="outerHTML" hx-include="#search">
     <div class="row">
       <div class="col-12">
-        <label class="label" for="note-title">Title</label>
+        <label class="visually-hidden" for="note-title">Title</label>
         <input class="field" id="note-title" name="title" type="text" placeholder="Optional title"
                maxlength="200" value="{{ draft.title if draft else '' }}">
       </div>
       <div class="col-12">
-        <label class="label" for="note-body">Note</label>
+        <label class="visually-hidden" for="note-body">Text</label>
         <textarea class="field" id="note-body" name="body" rows="4" maxlength="100000"
-                  placeholder="Write a note for the board">
+                  placeholder="Write a whisper (for yourself or for the agents)">
 {{ draft.body if draft else '' }}</textarea>
       </div>
     </div>
@@ -21,7 +21,7 @@
         <span class="label" id="composer-colour">Colour</span>
         {{ swatches(draft.color if draft else "default", "composer-colour") }}
       </div>
-      <button class="btn btn-primary" type="submit">{{ icon("plus", 18) }} Add note</button>
+      <button class="btn btn-primary" type="submit">{{ icon("plus", 18) }} Add whisper</button>
     </div>
   </form>
 </section>
