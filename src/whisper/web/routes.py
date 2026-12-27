@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from whisper.errors import (
     AmbiguousId,
     DomainError,
+    EmptyNote,
     InvalidId,
     NoteInTrash,
     NoteNotFound,
@@ -28,6 +29,7 @@ STATUS: dict[type[DomainError], int] = {
     NoteInTrash: 400,
     NoteNotInTrash: 400,
     NoteNotFound: 404,
+    EmptyNote: 422,
 }
 
 # A response aimed at the dialog replaces what is inside #dialogBody. The swap must be
@@ -178,7 +180,7 @@ def update_note(request: Request, ref: str, expected_version: str = Form(""),
                                  warning=("This note changed while you were editing. "
                                           "The latest version is shown below."),
                                  status_code=200)
-    except NoteInTrash as exc:
+    except (NoteInTrash, EmptyNote) as exc:
         return edit_dialog_again(request, note=note, draft=draft, error=str(exc),
                                  status_code=STATUS[type(exc)])
     except DomainError as exc:

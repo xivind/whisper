@@ -30,6 +30,8 @@ function showToast(message, kind = "success") {
   toastMessage.textContent = message;
   // Shown again, so it is the newest in the top layer: above a dialog opened since.
   if (toast.matches(":popover-open")) toast.hidePopover();
+  // An open modal dialog makes everything outside it inert, the toast's close button too.
+  (dialog.open ? dialog : document.body).append(toast);
   toast.showPopover();
   clearTimeout(toastTimer);
   clearInterval(toastCountdown);
@@ -91,8 +93,14 @@ document.body.addEventListener("closeDialog", () => {
 });
 
 // A closed dialog is emptied, so the next one starts clean and a stale form cannot be saved.
+// A toast shown inside it moves out, and stays for the rest of its time.
 dialog.addEventListener("close", () => {
   dialogBody.innerHTML = "";
+  if (dialog.contains(toast)) {
+    const open = toast.matches(":popover-open");
+    document.body.append(toast);
+    if (open) toast.showPopover();
+  }
 });
 
 // hx-confirm asks in the page's own dialog, not the browser's box. The element may carry
@@ -124,6 +132,7 @@ confirmDialog.addEventListener("close", () => {
 // the page inert.
 function fallbackCopy(text, near) {
   return new Promise((resolve, reject) => {
+    const focused = document.activeElement;
     const area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
@@ -138,6 +147,7 @@ function fallbackCopy(text, near) {
       ok = false;
     }
     area.remove();
+    focused.focus();
     if (ok) resolve();
     else reject(new Error("copy refused"));
   });
@@ -156,6 +166,12 @@ document.addEventListener("click", (event) => {
     copyText(copy.dataset.copy, copy).then(
       () => showToast(copy.dataset.copied || "Copied.", "success"),
       () => showToast("Could not copy: select the text and copy it by hand.", "error"));
+  }
+  // A card's text opens the note, as its title does; not a click on a link or the end of a
+  // drag that selected text.
+  const text = event.target.closest(".note-body");
+  if (text && !event.target.closest("a") && getSelection().isCollapsed) {
+    text.closest(".note-card").querySelector(".note-open").click();
   }
   const close = event.target.closest("[data-close-dialog]");
   if (close) close.closest("dialog").close();

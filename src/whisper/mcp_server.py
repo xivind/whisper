@@ -13,13 +13,15 @@ TOOL_NAMES = ("create_note", "get_note", "list_notes", "update_note",
 
 TOOL_DESCRIPTIONS = {
     "create_note": "Add a note to the shared board. author_type must be 'human' or 'agent'. "
+                   "A note needs a title or a body. "
                    "The id is 6 characters; delete moves a note to a 48-hour trash.",
     "get_note": "Read one note by its id or a unique prefix of 3+ characters. "
                 "Read before updating: update_note needs the current version.",
     "list_notes": "List notes on the shared board, newest updated first. Search q matches "
                   "title and body case-insensitively. Set trash=true to list the trash.",
     "update_note": "Change a note's title, body, color or extra. expected_version is required "
-                   "and must come from get_note; a stale version is refused, never overwritten.",
+                   "and must come from get_note; a stale version is refused, never overwritten. "
+                   "An empty body clears the text; a note must keep a title or a body.",
     "delete_note": "Move a note to the trash. It is purged automatically after 48 hours; "
                    "restore_note brings it back.",
     "restore_note": "Restore a note from the trash to the board.",
@@ -40,7 +42,7 @@ class Tools:
     def __init__(self, service: Service) -> None:
         self.service = service
 
-    def create_note(self, body: str, author_type: AuthorType, title: str | None = None,
+    def create_note(self, author_type: AuthorType, body: str = "", title: str | None = None,
                     author_name: str | None = None, color: Color = Color.default,
                     extra: dict[str, Any] | None = None) -> NoteOut:
         try:

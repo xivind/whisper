@@ -4,7 +4,7 @@
   <button class="icon-btn" type="button" data-close-dialog aria-label="Close">{{ icon("x", 18) }}</button>
 </div>
 <div class="dlg-body">
-  <p class="view-body">{{ note.body|urlize }}</p>
+  {% if note.body %}<p class="view-body">{{ note.body|urlize }}</p>{% endif %}
   <div class="note-meta">
     <span class="badge-author">
       {{ icon("bot" if note.author_type.value == "agent" else "user", 14) }}
@@ -19,6 +19,10 @@
   </button>
 </div>
 <div class="dlg-foot">
+  {% if note.body %}
+  <button class="btn btn-quiet" type="button" data-copy="{{ note.body }}"
+          data-copied="Text copied.">{{ icon("copy", 18) }} Copy text</button>
+  {% endif %}
   <button class="btn btn-quiet" type="button" data-close-dialog>Close</button>
   {% if not note.deleted_at %}
   <button class="btn btn-primary" type="button" hx-get="/notes/{{ note.id }}/edit"

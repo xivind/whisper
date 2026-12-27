@@ -201,8 +201,8 @@ Table `notes`:
 | column | type | notes |
 |---|---|---|
 | `id` | text, PK | 6 chars, Crockford base32 lowercase (`0123456789abcdefghjkmnpqrstvwxyz`), e.g. `jd3k9x` |
-| `title` | text, null | optional, max 200 chars; the card falls back to the first line of the body |
-| `body` | text | required, 1–100,000 chars, plain text, whitespace preserved |
+| `title` | text, null | optional if there is a body, max 200 chars; the card falls back to the first line of the body |
+| `body` | text | optional if there is a title (then `""`), max 100,000 chars, plain text, whitespace preserved |
 | `author_type` | text | `human` or `agent`; required |
 | `author_name` | text, null | optional, max 80 chars, e.g. `claude-code` |
 | `color` | text | fixed palette token, default `default` |
@@ -326,8 +326,8 @@ Rules:
 
 - `create_note` requires `author_type`; the GUI supplies `human`, MCP callers supply
   `agent` or `human`.
-- `update_note` is partial. `None` means unchanged; an empty string clears `title`;
-  `body` cannot be empty. `extra={}` clears it. `author_type` and `author_name` are set at
+- `update_note` is partial. `None` means unchanged; an empty string clears `title`
+  or `body`, but a note must keep one of them (`EmptyNote`). `extra={}` clears it. `author_type` and `author_name` are set at
   creation and not updatable. A value equal to the stored one is not a change, so an update
   that changes nothing (including a GUI save of untouched fields) returns the note
   unchanged and does not bump the version. The conditional `UPDATE` also requires the note
@@ -376,7 +376,7 @@ Tools:
 
 | tool | arguments | result |
 |---|---|---|
-| `create_note` | `body`, `author_type`, `title?`, `author_name?`, `color?`, `extra?` | `NoteOut` |
+| `create_note` | `author_type`, `title?`, `body?`, `author_name?`, `color?`, `extra?` | `NoteOut` |
 | `get_note` | `ref` | `NoteOut` |
 | `list_notes` | `q?`, `color?`, `author_type?`, `trash?`, `limit?`, `offset?` | `list[NoteOut]` |
 | `update_note` | `ref`, `expected_version`, `title?`, `body?`, `color?`, `extra?` | `NoteOut` |
@@ -423,7 +423,8 @@ Web mechanics, following the configurator (which solved the same problems):
 - One toast element, `popover="manual"`, so it renders in the browser's top layer above
   an open dialog. Routes send `HX-Trigger: {"toast": {"message": ..., "kind": ...}}`;
   `app.js` shows it for 6 s with a progress bar, pauses on hover/focus, and has a close
-  button. No `z-index` race with the dialog.
+  button. No `z-index` race with the dialog. While the dialog is open the toast sits inside
+  it, because a modal makes everything outside it inert; on a phone it shows at the top.
 - Copy buttons carry `data-copy`. Over plain http on the LAN the Clipboard API is
   unavailable, so the fallback selects a temporary textarea placed next to the button
   (an open modal makes the rest of the page inert) and reports success or failure in a
@@ -456,7 +457,8 @@ Interactions:
 - Every response aimed at the dialog sends `HX-Retarget: #dialogBody` with
   `HX-Reswap: innerHTML`, and every trigger inside the grid that targets the dialog sets
   `hx-swap="innerHTML"`, because the grid's `hx-swap="outerHTML"` is inherited.
-- A card's title opens the whole note read-only, with an Edit button for live notes. The
+- A card's title or text opens the whole note read-only, with a button that copies the text
+  and an Edit button for live notes. Links in the text and dragging to select do not. The
   title falls back to the first body line that has text.
 - Delete asks for confirmation, moves the note to the trash and shows a toast. Restore
   and permanent delete live on the trash page; "Empty trash" asks for confirmation.

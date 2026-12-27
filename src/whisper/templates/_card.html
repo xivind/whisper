@@ -14,7 +14,7 @@
       </form>
     </div>
   </div>
-  <p class="note-body">{{ note.body|urlize }}</p>
+  {% if note.body %}<p class="note-body">{{ note.body|urlize }}</p>{% endif %}
   <div class="note-meta">
     <span class="badge-author">
       {{ icon("bot" if note.author_type.value == "agent" else "user", 14) }}

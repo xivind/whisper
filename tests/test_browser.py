@@ -261,3 +261,178 @@ def test_the_chart_moves_below_the_title_on_a_phone(server, page):
     b = boxes(page)
     assert b["chart"]["top"] >= b["title"]["bottom"]
     assert b["chart"]["right"] <= b["width"]
+
+
+def test_the_composer_accepts_only_a_title(server, page):
+    base, service = server
+    page.goto(base)
+    page.fill("#note-title", "Only a title")
+    page.click(".composer button[type=submit]")
+    page.wait_for_selector(".note-open >> text=Only a title")
+    assert service.list_notes()[0].body == ""
+
+
+def note_requests(page):
+    """The paths the page asks for from now on; opening a note asks for /notes/<id>."""
+    paths = []
+    page.on("request", lambda r: paths.append(re.sub(r"^https?://[^/]+", "", r.url)))
+    return paths
+
+
+def test_clicking_the_text_opens_the_note(server, page):
+    base, service = server
+    n = note(service, title="Alpha", body="some words")
+    page.goto(base)
+    page.click(".note-body")
+    page.wait_for_selector("dialog[open] .view-body")
+    assert page.inner_text("#dialogTitle") == "Alpha"
+    service.delete_note(n.id, actor="mcp:agent", by="agent")
+    page.goto(base + "/trash")
+    page.click(".note-body")
+    page.wait_for_selector("dialog[open] .view-body")
+
+
+def test_a_link_in_the_text_does_not_open_the_note(server, page):
+    base, service = server
+    n = note(service, body=f"{base}/health")
+    page.goto(base)
+    # 204 keeps the browser on the board, so an opened dialog would show.
+    page.route("**/health", lambda route: route.fulfill(status=204))
+    paths = note_requests(page)
+    page.click(".note-body a")
+    page.wait_for_timeout(500)
+    assert "/health" in paths
+    assert f"/notes/{n.id}" not in paths
+    assert not dialog_open(page)
+
+
+def test_selecting_text_does_not_open_the_note(server, page):
+    base, service = server
+    n = note(service, body="several words to drag across")
+    page.set_viewport_size({"width": 1280, "height": 1200})  # nothing scrolls under the drag
+    page.goto(base)
+    paths = note_requests(page)
+    box = page.locator(".note-body").bounding_box()
+    y = box["y"] + 11
+    page.mouse.move(box["x"] + 5, y)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 60, y, steps=5)
+    page.mouse.move(box["x"] + 120, y, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+    selected = page.evaluate("getSelection().toString()")
+    assert selected and selected in "several words to drag across"
+    assert f"/notes/{n.id}" not in paths
+    assert not dialog_open(page)
+
+
+@pytest.mark.parametrize("clipboard", ["modern", "fallback"])
+def test_copy_text_copies_the_exact_text(server, page, clipboard):
+    base, service = server
+    body = '\n  "quoted" <b>&amp;</b>\n\nlast'
+    note(service, title="Alpha", body=body)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+    page.goto(base)
+    page.evaluate("""async () => {
+        window.readBack = navigator.clipboard.readText.bind(navigator.clipboard);
+        await navigator.clipboard.writeText("before");
+    }""")
+    if clipboard == "fallback":  # plain http on the LAN has no navigator.clipboard
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    assert page.evaluate("window.readBack()") == body
+
+
+@pytest.mark.parametrize("width", [360, 320])
+def test_the_read_dialog_buttons_fit_a_small_phone(server, page, width):
+    base, service = server
+    note(service, title="Alpha")
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(base)
+    page.click(".note-open")
+    page.wait_for_selector("dialog[open] >> text=Copy text")
+    boxes = page.evaluate("""() => {
+        const outer = document.getElementById("dialog").getBoundingClientRect();
+        return [...document.querySelectorAll("#dialogBody .dlg-foot .btn")].map((b) => {
+            const r = b.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(b.lastChild);
+            const lines = [...range.getClientRects()].filter((line) => line.width > 1).length;
+            return {inside: r.left >= outer.left && r.right <= outer.right, lines};
+        });
+    }""")
+    assert len(boxes) == 3
+    assert all(box["inside"] and box["lines"] == 1 for box in boxes), boxes
+
+
+def toast_open(page):
+    return page.evaluate("document.getElementById('messageToast').matches(':popover-open')")
+
+
+def test_the_toast_can_be_closed_over_an_open_dialog(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.click("[data-close-toast]")
+    assert not toast_open(page)
+    assert dialog_open(page)
+
+
+def test_a_toast_outlives_the_dialog_it_was_shown_over(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    page.click("dialog[open] .dlg-foot >> text=Close")
+    page.wait_for_timeout(300)
+    assert not dialog_open(page)
+    assert page.locator("#messageToast").is_visible()
+    page.click("[data-close-toast]")
+    assert not toast_open(page)
+
+
+def test_the_toast_leaves_the_dialog_buttons_free_on_a_phone(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha", body="\n".join(f"line {i}" for i in range(60)))
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.goto(base)
+    page.click(".note-open")
+    page.click("dialog[open] >> text=Copy text")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    toast = page.locator("#messageToast").bounding_box()
+    foot = page.locator("dialog[open] .dlg-foot").bounding_box()
+    assert toast["y"] + toast["height"] <= foot["y"]
+
+
+def test_copying_without_a_clipboard_keeps_the_keyboard_focus(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    note(service, title="Alpha")
+    page.goto(base)
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    page.click(".note-open")
+    page.locator("dialog[open] button:has-text('Copy text')").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#messageToast >> text=Text copied.", state="visible")
+    assert page.evaluate("document.activeElement.matches('button[data-copy]')")
+
+
+def test_the_edit_dialog_can_clear_the_text(server, page):
+    base, service = server
+    page.set_default_timeout(5000)
+    n = note(service, title="Alpha")
+    page.goto(base)
+    page.click('button[aria-label="Edit note"]')
+    page.fill("dialog[open] #edit-body", "")
+    page.click("dialog button[type=submit]")
+    page.wait_for_function("!document.getElementById('dialog').open")
+    assert service.get_note(n.id).body == ""

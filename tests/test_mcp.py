@@ -92,7 +92,7 @@ def test_domain_errors_become_tool_errors(service):
         tools(service).get_note("999999")
     with pytest.raises(ToolError, match="An id is 3 to 6 characters"):
         tools(service).get_note("zz")
-    with pytest.raises(ToolError, match="A note needs some text"):
+    with pytest.raises(ToolError, match="A note needs a title or some text"):
         tools(service).create_note(body="   ", author_type="human")
     with pytest.raises(ToolError, match="No note with that id."):
         tools(service).delete_note("999999")
@@ -151,3 +151,20 @@ def test_get_activity_has_its_description(service):
 
     assert TOOL_DESCRIPTIONS["get_activity"] == (
         "Notes created and deleted per day over the last 30 days, split into agents and humans.")
+
+
+def test_a_title_only_note_and_clearing_the_text(service):
+    registered = asyncio.run(build_mcp(service).list_tools())
+    schema = next(t for t in registered if t.name == "create_note").input_schema
+    assert "body" not in schema["required"]
+    note = tools(service).create_note(author_type="agent", title="T")
+    assert (note.title, note.body) == ("T", "")
+    note = tools(service).update_note(ref=note.id, expected_version=1, body="B")
+    note = tools(service).update_note(ref=note.id, expected_version=2, body="")
+    assert (note.title, note.body, note.version) == ("T", "", 3)
+
+
+def test_the_descriptions_tell_agents_the_title_or_body_rule(service):
+    described = {t.name: t.description for t in asyncio.run(build_mcp(service).list_tools())}
+    assert "A note needs a title or a body." in described["create_note"]
+    assert "An empty body clears the text" in described["update_note"]

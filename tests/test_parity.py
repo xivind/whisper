@@ -96,3 +96,22 @@ def test_activity_is_the_same_on_both_surfaces(client, web_service):
     today = days[-1]
     assert (today.created_human, today.deleted_human) == (1, 1)
     assert (today.created_agent, today.deleted_agent) == (1, 1)
+
+
+def test_both_surfaces_refuse_an_empty_note_with_the_same_text(client, web_service):
+    text = "A note needs a title or some text."
+    web = client.post("/notes", data={"title": " ", "body": " "})
+    assert web.status_code == 422 and text in web.text
+    with pytest.raises(ToolError) as exc:
+        Tools(web_service).create_note(author_type="agent", title=" ", body=" ")
+    assert str(exc.value) == text
+    assert web_service.list_notes() == []
+
+    note = Tools(web_service).create_note(author_type="agent", title="T")
+    web = client.post(f"/notes/{note.id}", data={"expected_version": "1", "title": "",
+                                                 "body": "", "color": "default"})
+    assert web.status_code == 422 and text in web.text
+    with pytest.raises(ToolError) as exc:
+        Tools(web_service).update_note(ref=note.id, expected_version=1, title="")
+    assert str(exc.value) == text
+    assert web_service.get_note(note.id) == note

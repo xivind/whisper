@@ -38,9 +38,11 @@ def test_a_blank_title_becomes_none():
 
 
 @pytest.mark.parametrize("body", ["", "   ", "\n\t "])
-def test_a_body_without_text_is_rejected(body):
-    with pytest.raises(ValidationError, match="A note needs some text"):
+def test_a_note_without_title_and_text_is_rejected(body):
+    with pytest.raises(ValidationError, match="A note needs a title or some text"):
         NoteCreate(body=body, author_type="human")
+    with pytest.raises(ValidationError, match="A note needs a title or some text"):
+        NoteCreate(title="  ", body=body, author_type="human")
 
 
 def test_size_limits_are_characters_not_bytes():
@@ -56,13 +58,13 @@ def test_size_limits_are_characters_not_bytes():
     NoteCreate(body="x", author_type="human", extra={"k": "v" * 9_000})
 
 
-def test_update_requires_a_version_and_rejects_an_empty_body():
+def test_update_requires_a_version_and_normalizes_a_blank_body():
     with pytest.raises(ValidationError):
         NoteUpdate(body="x")
     with pytest.raises(ValidationError):
         NoteUpdate(expected_version=0)
-    with pytest.raises(ValidationError, match="A note needs some text"):
-        NoteUpdate(expected_version=1, body="  ")
+    assert NoteUpdate(expected_version=1, body="  ").body == ""
+    assert NoteUpdate(expected_version=1).body is None
     assert NoteUpdate(expected_version=1, title="").title == ""
 
 
@@ -101,3 +103,8 @@ def test_body_line_endings_are_normalized():
 def test_an_ambiguous_id_says_when_there_are_more():
     message = str(AmbiguousId([("jd3a1b", "")], more=True))
     assert "jd3a1b ()" in message and "and more" in message
+
+
+def test_a_title_is_enough():
+    assert NoteCreate(title="Hi", author_type="human").body == ""
+    assert NoteCreate(title="Hi", body=" \n", author_type="human").body == ""
