@@ -95,7 +95,8 @@ tests/
 - Ids are 6 characters of Crockford base32 lowercase
   (`0123456789abcdefghjkmnpqrstvwxyz`). A lookup accepts a case-insensitive prefix of at least
   3 characters with an optional leading `#`. Zero matches is `NoteNotFound`; more than one is
-  `AmbiguousId` listing the candidates and asking for more characters.
+  `AmbiguousId` listing the candidates and asking for more characters. Search matches ids by
+  the same rule, besides title and body.
 - A note needs a title or a body. `NoteCreate` checks a new note; the service checks an update
   against the note as it would be saved (`EmptyNote`).
 - `NoteUpdate.expected_version` is required. A mismatch raises `VersionConflict` carrying the

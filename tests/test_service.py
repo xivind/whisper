@@ -123,6 +123,22 @@ def test_search_treats_percent_underscore_and_backslash_as_literals(service):
     assert [n.id for n in service.list_notes(q="a\\b")] == [backslash.id]
 
 
+def test_search_finds_a_note_by_its_id(service, monkeypatch):
+    ids = iter(["k7m2xq", "zzk7m2", "aaaaaa"])
+    monkeypatch.setattr("whisper.service.new_id", lambda: next(ids))
+    for body in ("first", "second", "see #k7m2xq"):
+        service.create_note(NoteCreate(body=body, author_type="human"), actor="web")
+
+    def found(q):
+        return {n.body for n in service.list_notes(q=q)}
+
+    for q in ("k7m2xq", "#k7m2xq", "K7M2XQ", " k7m2xq ", "k7m"):
+        assert "first" in found(q), q
+        assert "second" not in found(q), q  # only the start of an id counts
+    assert found("#k7m2xq") == {"first", "see #k7m2xq"}  # text still matches too
+    assert found("zz") == set()  # too short for an id, as in a lookup
+
+
 def test_update_is_partial_and_bumps_the_version(service, clock):
     note = service.create_note(NoteCreate(body="body", author_type="human", title="old"), actor="web")
     clock.advance(minutes=1)

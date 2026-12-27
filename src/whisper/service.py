@@ -11,6 +11,7 @@ from whisper.db import database
 from whisper.errors import (
     AmbiguousId,
     EmptyNote,
+    InvalidId,
     NoteInTrash,
     NoteNotFound,
     NoteNotInTrash,
@@ -173,7 +174,12 @@ class Service:
         if author_type is not None:
             query = query.where(Note.author_type == AuthorType(author_type).value)
         if q:
-            query = query.where(Note.search_text.contains(q.casefold()))
+            matches = Note.search_text.contains(q.casefold())
+            try:
+                matches |= Note.id.startswith(check_ref(q))
+            except InvalidId:
+                pass  # not an id, so only the text can match
+            query = query.where(matches)
         limit = max(1, min(limit, BOARD_LIMIT))
         offset = max(0, offset)
         query = query.limit(limit).offset(offset)

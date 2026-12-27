@@ -20,7 +20,8 @@ TOOL_DESCRIPTIONS = {
     "get_whisper": "Read one whisper by its id or a unique prefix of 3+ characters. "
                    "Read before updating: update_whisper needs the current version.",
     "list_whispers": "List whispers on the shared board, newest updated first. Search q matches "
-                     "title and body case-insensitively. Set trash=true to list the trash.",
+                     "title and body case-insensitively, and the start of an id from 3 "
+                     "characters. Set trash=true to list the trash.",
     "update_whisper": "Change a whisper's title, body, color or extra. expected_version is "
                       "required and must come from get_whisper; a stale version is refused, "
                       "never overwritten. An empty body clears the text; a whisper must keep a "
